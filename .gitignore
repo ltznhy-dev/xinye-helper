@@ -1,0 +1,22 @@
+# Python & Build
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+
+# Local runtime settings & user records (do not leak personal screenshots/configs)
+settings.json
+records/
+*.tmp
+*.log
+*.exe.new
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

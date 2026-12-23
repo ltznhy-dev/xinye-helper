@@ -1,0 +1,242 @@
+"""软件内自动更新弹窗：展示新版本日志、支持国内加速一键下载并原地重启升级。"""
+
+from __future__ import annotations
+
+import threading
+import tkinter as tk
+import webbrowser
+from tkinter import messagebox
+from typing import Callable
+
+from core.paths import APP_NAME, app_dir, is_frozen
+from core.updater import (
+    ReleaseInfo,
+    download_release_asset,
+    launch_self_replace_and_restart,
+)
+from ui.theme import PALETTE, Badge, PillButton, ToggleSwitch, font, mono
+
+
+class UpdateDialog(tk.Toplevel):
+    """精美的版本更新对话框（带实时进度条与国内加速开关）。"""
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        current_version: str,
+        release: ReleaseInfo,
+        *,
+        on_restart_requested: Callable[[], None],
+        dpi_scale: float = 1.0,
+    ) -> None:
+        super().__init__(parent)
+        self.current_version = current_version
+        self.release = release
+        self.on_restart_requested = on_restart_requested
+        self._dpi = dpi_scale
+        self._downloading = False
+        self._cancelled = False
+        self._use_mirror = True
+
+        self.title(f"发现新版本 · {APP_NAME}")
+        self.configure(bg=PALETTE["bg"])
+        self.transient(parent)
+        self.resizable(False, False)
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+
+        self._build_ui()
+
+    def _build_ui(self) -> None:
+        c = PALETTE
+        head = tk.Frame(self, bg=c["surface"], padx=18, pady=14)
+        head.pack(fill=tk.X)
+
+        row = tk.Frame(head, bg=c["surface"])
+        row.pack(fill=tk.X)
+        tk.Label(row, text="发现新版本", font=font(13, True), bg=c["surface"], fg=c["text"]).pack(side=tk.LEFT)
+        Badge(
+            row,
+            f"v{self.current_version}  →  v{self.release.version}",
+            bg=c["gold_bg"],
+            fg=c["gold"],
+            size=9,
+            bold=True,
+            padx=9,
+            pady=3,
+        ).pack(side=tk.RIGHT)
+
+        size_mb = f"  ·  约 {self.release.asset_size / 1048576:.1f} MB" if self.release.asset_size else ""
+        tk.Label(
+            head,
+            text=f"{self.release.title}{size_mb}",
+            font=font(9),
+            bg=c["surface"],
+            fg=c["muted"],
+        ).pack(anchor="w", pady=(4, 0))
+
+        body = tk.Frame(self, bg=c["bg"], padx=18, pady=12)
+        body.pack(fill=tk.BOTH, expand=True)
+
+        tk.Label(body, text="本次更新内容", font=font(9, True), bg=c["bg"], fg=c["text"]).pack(anchor="w", pady=(0, 6))
+        notes_box = tk.Text(
+            body,
+            height=8,
+            width=48,
+            bg=c["card"],
+            fg=c["text_sub"],
+            font=font(9),
+            bd=0,
+            highlightthickness=1,
+            highlightbackground=c["border"],
+            wrap="word",
+            padx=10,
+            pady=8,
+        )
+        notes_box.insert("1.0", self.release.notes or "优化稳定性与功能体验")
+        notes_box.configure(state="disabled")
+        notes_box.pack(fill=tk.BOTH, expand=True)
+
+        # 国内加速开关
+        opt_row = tk.Frame(body, bg=c["bg"], pady=8)
+        opt_row.pack(fill=tk.X)
+        sw = ToggleSwitch(
+            opt_row,
+            initial=True,
+            on_change=lambda v: setattr(self, "_use_mirror", bool(v)),
+            bg=c["bg"],
+            scale=self._dpi,
+        )
+        sw.pack(side=tk.LEFT)
+        tk.Label(
+            opt_row,
+            text="优先使用国内加速节点下载（失败自动切回 GitHub 直连）",
+            font=font(8),
+            bg=c["bg"],
+            fg=c["muted"],
+        ).pack(side=tk.LEFT, padx=(8, 0))
+
+        # 进度条（Canvas 绘制平滑翡翠条）
+        self.lbl_prog = tk.Label(body, text="点击下方「立即更新」自动下载并重启生效", font=mono(8), bg=c["bg"], fg=c["muted"], anchor="w")
+        self.lbl_prog.pack(fill=tk.X, pady=(2, 4))
+
+        self.prog_canvas = tk.Canvas(
+            body, height=max(8, int(8 * self._dpi)), bg=c["input"], highlightthickness=1, highlightbackground=c["border"], bd=0
+        )
+        self.prog_canvas.pack(fill=tk.X)
+
+        # 底栏按钮
+        foot = tk.Frame(self, bg=c["surface"], padx=18, pady=12)
+        foot.pack(fill=tk.X)
+
+        PillButton(
+            foot,
+            "浏览器打开下载页",
+            lambda: webbrowser.open(self.release.html_url),
+            bg=c["card_hi"],
+            hover_bg=c["border_hi"],
+            fg=c["text_sub"],
+            size=9,
+            padx=11,
+            pady=6,
+        ).pack(side=tk.LEFT)
+
+        self.btn_update = PillButton(
+            foot,
+            "立即更新" if (self.release.asset_url and is_frozen()) else "下载新版",
+            self._start_download,
+            bg=c["mint"],
+            hover_bg=c["mint_hi"],
+            fg=c["ink"],
+            bold=True,
+            size=9,
+            padx=16,
+            pady=6,
+        )
+        self.btn_update.pack(side=tk.RIGHT)
+
+        if not self.release.asset_url:
+            self.btn_update.set_style(text="前往下载页")
+
+        self.update_idletasks()
+        w = max(int(480 * self._dpi), self.winfo_reqwidth() + 10)
+        h = self.winfo_reqheight() + 8
+        self.geometry(f"{w}x{h}")
+        self.after(60, self.lift)
+
+    def _set_progress(self, downloaded: int, total: int, status: str) -> None:
+        if not self.winfo_exists():
+            return
+        pct = (downloaded / float(total)) if total > 0 else 0.0
+        pct = max(0.0, min(1.0, pct))
+        mb_done = downloaded / 1048576.0
+        if total > 0:
+            mb_all = total / 1048576.0
+            self.lbl_prog.configure(text=f"{status}  {mb_done:.1f} / {mb_all:.1f} MB ({int(pct * 100)}%)", fg=PALETTE["mint"])
+        else:
+            self.lbl_prog.configure(text=f"{status}  {mb_done:.1f} MB", fg=PALETTE["mint"])
+
+        self.prog_canvas.delete("bar")
+        cw = max(1, self.prog_canvas.winfo_width())
+        ch = max(1, self.prog_canvas.winfo_height())
+        if pct > 0:
+            self.prog_canvas.create_rectangle(0, 0, int(cw * pct), ch, fill=PALETTE["mint"], outline="", tags=("bar",))
+
+    def _start_download(self) -> None:
+        if self._downloading:
+            return
+        if not self.release.asset_url:
+            webbrowser.open(self.release.html_url)
+            return
+
+        self._downloading = True
+        self._cancelled = False
+        self.btn_update.set_enabled(False)
+        self.btn_update.set_style(text="下载中…")
+
+        # 打包版下载为同目录 .exe.new，源码版下载为原文件名
+        if is_frozen():
+            dest = app_dir() / f"{self.release.asset_name or '新叶助手-交子不烧心.exe'}.new"
+        else:
+            dest = app_dir() / (self.release.asset_name or f"新叶助手-v{self.release.version}.exe")
+
+        def work() -> None:
+            ok, msg = download_release_asset(
+                self.release.asset_url,
+                dest,
+                expected_size=self.release.asset_size,
+                use_cn_mirror=self._use_mirror,
+                on_progress=lambda d, t, s: self.after(0, lambda: self._set_progress(d, t, s)),
+                cancel_check=lambda: self._cancelled,
+            )
+            self.after(0, lambda: self._on_download_done(ok, msg, dest))
+
+        threading.Thread(target=work, name="updater-dl", daemon=True).start()
+
+    def _on_download_done(self, ok: bool, msg: str, dest) -> None:
+        self._downloading = False
+        if not self.winfo_exists():
+            return
+        if not ok:
+            self.btn_update.set_enabled(True)
+            self.btn_update.set_style(text="重试下载")
+            self.lbl_prog.configure(text=msg, fg=PALETTE["danger"])
+            messagebox.showwarning("下载失败", f"{msg}\n\n可点击左侧「浏览器打开下载页」手动下载。", parent=self)
+            return
+
+        if is_frozen():
+            self.lbl_prog.configure(text="校验通过！正在重启并替换为新版本…", fg=PALETTE["mint"])
+            ok_apply, apply_msg = launch_self_replace_and_restart(dest)
+            if ok_apply:
+                self.destroy()
+                self.on_restart_requested()
+                return
+            messagebox.showwarning("替换提示", apply_msg, parent=self)
+        else:
+            self.lbl_prog.configure(text=f"已保存至 {dest.name}", fg=PALETTE["mint"])
+            messagebox.showinfo("下载完成", f"新版本已下载至:\n{dest}", parent=self)
+            self.btn_update.set_enabled(True)
+            self.btn_update.set_style(text="下载新版")
+
+    def _on_close(self) -> None:
+        self._cancelled = True
+        self.destroy()

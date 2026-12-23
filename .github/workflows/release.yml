@@ -1,0 +1,64 @@
+name: Build and Release Windows EXE
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "发布版本标签（例如 v2.2.0，留空则仅构建测试）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Run unit tests (including NumPy vision suite)
+        run: python -m unittest discover -s tests -v
+
+      - name: Build single-file Windows EXE (Admin UAC + Sprigatito Icon)
+        run: pyinstaller --noconfirm --clean "新叶助手-交子不烧心.spec"
+
+      - name: Verify built artifact
+        shell: pwsh
+        run: |
+          $exe = "dist\新叶助手-交子不烧心.exe"
+          if (-not (Test-Path $exe)) { throw "EXE not found!" }
+          $mb = [math]::Round((Get-Item $exe).Length / 1MB, 2)
+          Write-Host "Built $exe ($mb MB)"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xinye-helper-windows
+          path: |
+            dist/新叶助手-交子不烧心.exe
+            使用说明.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "新叶助手-交子不烧心 ${{ github.ref_name }}"
+          generate_release_notes: true
+          files: |
+            dist/新叶助手-交子不烧心.exe
+            使用说明.txt
