@@ -6,7 +6,7 @@
 
 ## 直接下载（推荐给朋友）
 
-前往本仓库 **[Releases 最新版本页面](https://github.com/ltznhy-dev/nsh-xinji-bot/releases/latest)** 下载 `新叶助手-交子不烧心.exe` 双击即可使用（自动以管理员权限运行）。
+前往本仓库 **[Releases 最新版本页面](https://github.com/ltznhy-dev/xinye-helper/releases/latest)** 下载 `新叶助手-交子不烧心` 双击即可使用（自动以管理员权限运行）。
 以后发布新版本时，软件启动会自动提醒并支持 **软件内一键下载重启更新**（内置国内加速节点回退），无需再手动传文件！
 
 ## 核心亮点

@@ -143,28 +143,28 @@ class TestRulesOCRAndStuckRecord(unittest.TestCase):
         self.assertFalse(is_in_monthly_rush_window(datetime.datetime(2026, 12, 23, 5, 26)))
 
     def test_updater_version_and_validation(self) -> None:
-        self.assertEqual(GITHUB_REPO, "ltznhy-dev/nsh-xinji-bot")
-        self.assertEqual(parse_version("v2.2.0"), (2, 2, 0))
-        self.assertTrue(is_newer_version("v2.3.0", "2.2.0"))
-        self.assertTrue(is_newer_version("v2.10.0", "2.2.0"))
-        self.assertFalse(is_newer_version("v2.2.0", "2.2.0"))
-        self.assertFalse(is_newer_version("v2.1.9", "2.2.0"))
+        self.assertEqual(GITHUB_REPO, "ltznhy-dev/xinye-helper")
+        self.assertEqual(parse_version("v2.2.1"), (2, 2, 1))
+        self.assertTrue(is_newer_version("v2.3.0", "2.2.1"))
+        self.assertTrue(is_newer_version("v2.10.0", "2.2.1"))
+        self.assertFalse(is_newer_version("v2.2.1", "2.2.1"))
+        self.assertFalse(is_newer_version("v2.1.9", "2.2.1"))
 
         rel = _extract_release_info(
             {
                 "tag_name": "v2.3.0",
                 "name": "新叶助手 v2.3.0",
                 "body": "修复识别稳定性",
-                "html_url": "https://github.com/ltznhy-dev/nsh-xinji-bot/releases/tag/v2.3.0",
+                "html_url": "https://github.com/ltznhy-dev/xinye-helper/releases/tag/v2.3.0",
                 "assets": [
                     {"name": "使用说明.txt", "browser_download_url": "https://example.com/a.txt", "size": 3000},
-                    {"name": "新叶助手-交子不烧心.exe", "browser_download_url": "https://example.com/app.exe", "size": 20000000},
+                    {"name": "XinyeHelper-v2.3.0.exe", "browser_download_url": "https://example.com/app.exe", "size": 20000000},
                 ],
             },
             GITHUB_REPO,
         )
         self.assertEqual(rel.version, "2.3.0")
-        self.assertEqual(rel.asset_name, "新叶助手-交子不烧心.exe")
+        self.assertEqual(rel.asset_name, "XinyeHelper-v2.3.0.exe")
         self.assertEqual(rel.asset_size, 20000000)
 
         with tempfile.TemporaryDirectory() as tmp:

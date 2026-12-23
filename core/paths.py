@@ -10,8 +10,8 @@ APP_NAME = "新叶助手-交子不烧心"
 APP_SHORT_NAME = "新叶助手"
 APP_SPONSOR = "交子不烧心"
 APP_SUBTITLE = "逆水寒心机牌 · 全分辨率多窗挂机"
-APP_VERSION = "2.2.0"
-GITHUB_REPO = "ltznhy-dev/nsh-xinji-bot"
+APP_VERSION = "2.2.1"
+GITHUB_REPO = "ltznhy-dev/xinye-helper"
 
 
 def is_frozen() -> bool:
