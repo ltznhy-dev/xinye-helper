@@ -667,9 +667,12 @@ def click_screen_foreground(hwnd: int, screen_x: int, screen_y: int, hold_sec: f
 # ---- Windows 10/11 原生内置中文 OCR（零额外体积，按需瞬时调用）----
 
 _WINRT_OCR_PS = r"""
-param([string]$ImgPath)
+$ErrorActionPreference = 'Stop'
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ImgPath = $env:XINYE_OCR_IMG
+if (-not $ImgPath -or -not (Test-Path -LiteralPath $ImgPath)) { exit 3 }
+
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
     $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
@@ -686,29 +689,47 @@ Function Await($WinRtTask, $ResultType) {
 [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime] | Out-Null
 [Windows.Globalization.Language,Windows.Globalization,ContentType=WindowsRuntime] | Out-Null
 
-$lang = [Windows.Globalization.Language]::new('zh-Hans-CN')
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
-if (-not $engine) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+$engine = $null
+try {
+    $lang = [Windows.Globalization.Language]::new('zh-Hans-CN')
+    $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lang)
+} catch {}
+if (-not $engine) {
+    $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+}
 if (-not $engine) { exit 2 }
 
 $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($ImgPath)) ([Windows.Storage.StorageFile])
 $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
-$decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-$bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-$res = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-foreach ($line in $res.Lines) { Write-Output $line.Text }
+try {
+    $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+    $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+    $res = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+    foreach ($line in $res.Lines) { Write-Output $line.Text }
+} finally {
+    if ($stream) { $stream.Dispose() }
+}
 """
 
 
-def windows_ocr_lines(image: Image.Image, timeout: float = 5.0) -> list[str]:
-    """调用 Windows 10/11 系统自带 WinRT 中文 OCR，不引入任何巨型模型，用完即退零内存驻留。"""
+def windows_ocr_lines(image: Image.Image, timeout: float = 8.0) -> tuple[list[str], str]:
+    """调用 Windows 10/11 系统自带 WinRT 中文 OCR。
+
+    通过 -EncodedCommand + 环境变量 XINYE_OCR_IMG 传参，绝不会把图片路径当命令打开照片应用！
+    返回: (lines, error_msg)
+    """
     if not IS_WINDOWS:
-        return []
+        return [], "非 Windows 环境"
+    import base64
+
     tmp_path: Optional[Path] = None
     try:
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
             tmp_path = Path(tf.name)
         image.save(tmp_path, format="PNG")
+        encoded_ps = base64.b64encode(_WINRT_OCR_PS.encode("utf-16-le")).decode("ascii")
+        env = dict(os.environ)
+        env["XINYE_OCR_IMG"] = str(tmp_path)
         creation_flags = 0x08000000  # CREATE_NO_WINDOW
         proc = subprocess.run(
             [
@@ -717,22 +738,28 @@ def windows_ocr_lines(image: Image.Image, timeout: float = 5.0) -> list[str]:
                 "-NonInteractive",
                 "-ExecutionPolicy",
                 "Bypass",
-                "-Command",
-                _WINRT_OCR_PS,
-                str(tmp_path),
+                "-EncodedCommand",
+                encoded_ps,
             ],
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="ignore",
             timeout=timeout,
+            env=env,
             creationflags=creation_flags,
         )
+        if proc.returncode == 2:
+            return [], "系统未安装中文 OCR 语言包"
         if proc.returncode != 0:
-            return []
-        return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
-    except Exception:
-        return []
+            err = (proc.stderr or "").strip().splitlines()
+            return [], (err[-1][:120] if err else f"OCR 退出码 {proc.returncode}")
+        lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+        return lines, ""
+    except subprocess.TimeoutExpired:
+        return [], "系统 OCR 超时"
+    except Exception as exc:
+        return [], str(exc)
     finally:
         if tmp_path and tmp_path.exists():
             try:

@@ -37,6 +37,7 @@ from core.vision import (
     is_yellow_play_button,
     pick_hand_point,
     prepare_owner_id_ocr_image,
+    prepare_owner_id_rgb_fallback,
     resize_rgb,
     rgb_to_gray,
 )
@@ -449,7 +450,8 @@ class WindowWorker:
                 return
 
         ocr_img = prepare_owner_id_ocr_image(full_rgb)
-        if ocr_img is None:
+        fb_img = prepare_owner_id_rgb_fallback(full_rgb)
+        if ocr_img is None and fb_img is None:
             return
 
         self._ocr_busy = True
@@ -458,8 +460,17 @@ class WindowWorker:
 
         def run_ocr() -> None:
             try:
-                lines = windows_ocr_lines(ocr_img, timeout=5.0)
-                name = clean_ocr_player_name(lines)
+                name = None
+                err = ""
+                if ocr_img is not None:
+                    lines, err = windows_ocr_lines(ocr_img, timeout=8.0)
+                    name = clean_ocr_player_name(lines) if not err else None
+                if not name and not err and fb_img is not None:
+                    lines2, err2 = windows_ocr_lines(fb_img, timeout=8.0)
+                    if not err2:
+                        name = clean_ocr_player_name(lines2)
+                    else:
+                        err = err2
                 if name:
                     self.profile.alias = name
                     if force:
@@ -468,6 +479,8 @@ class WindowWorker:
                     self.log(f"已自动识别号主 ID 并设为备注: 「{name}」")
                     if self._on_profile_changed:
                         self._on_profile_changed()
+                elif err:
+                    self.log(f"自动识别号主 ID 跳过: {err}")
                 elif force:
                     self.log("未能从当前画面识别到号主 ID（请在对局牌桌画面中点击识别）")
             finally:
@@ -481,12 +494,27 @@ class WindowWorker:
         if rgb is None:
             return False, "无法截取当前游戏窗口，请确认窗口未最小化"
         ocr_img = prepare_owner_id_ocr_image(rgb)
-        if ocr_img is None:
-            return False, "未在牌桌中央上方检测到青绿色号主 ID（请进入对局后再试）"
-        lines = windows_ocr_lines(ocr_img, timeout=5.0)
-        name = clean_ocr_player_name(lines)
+        all_lines: list[str] = []
+        if ocr_img is not None:
+            lines, err = windows_ocr_lines(ocr_img, timeout=8.0)
+            if err:
+                return False, f"系统 OCR 调用失败: {err}"
+            all_lines.extend(lines)
+            name = clean_ocr_player_name(lines)
+        else:
+            name = None
+
         if not name:
-            return False, f"系统 OCR 未提取到有效昵称（原始识别: {' / '.join(lines) or '空'}）"
+            fb = prepare_owner_id_rgb_fallback(rgb)
+            if fb is not None:
+                lines2, err2 = windows_ocr_lines(fb, timeout=8.0)
+                if err2:
+                    return False, f"系统 OCR 调用失败: {err2}"
+                all_lines.extend(lines2)
+                name = clean_ocr_player_name(lines2)
+
+        if not name:
+            return False, f"系统 OCR 未提取到有效昵称（原始识别: {' / '.join(all_lines) or '空'}）"
         self.profile.alias = name
         self.profile.manual_alias = False
         self._owner_id_detected = True

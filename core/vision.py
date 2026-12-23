@@ -420,52 +420,60 @@ def find_yellow_play_button(rgb: "np.ndarray", work_height: int = 486) -> Option
 # ---- 号主 ID 裁剪增强与解析 ----
 
 def prepare_owner_id_ocr_image(full_rgb: "np.ndarray") -> Optional[Image.Image]:
-    """从开局/牌桌画面顶部中间裁剪「帮会标 + 青色号主名」区域并做高对比度放大，供系统 OCR 识别。
-
-    参考牌桌构图：
-    - 牌桌正中偏上（约 x: 0.40..0.60, y: 0.36..0.55）显示号主名（青绿高亮）及下方侠友名（橙红）。
-    - 我们单独提取偏青/青白高亮文字像素并放大 3x 输出白底黑字，大幅提高系统 OCR 准确率且自然屏蔽橙红色侠友名！
-    """
+    """从牌桌正中偏上裁剪「帮会标 + 青绿色号主名」区域，生成平滑抗锯齿白底黑字大图供 Windows OCR 识别。"""
     if full_rgb is None or full_rgb.size == 0:
         return None
     H, W = full_rgb.shape[:2]
-    # 兼容切换视角前（人物在正中偏上）与切换视角后（牌桌上方）两个可能纵坐标带
-    x0, x1 = int(W * 0.39), int(W * 0.61)
-    y0, y1 = int(H * 0.34), int(H * 0.56)
+    x0, x1 = int(W * 0.35), int(W * 0.65)
+    y0, y1 = int(H * 0.28), int(H * 0.58)
     crop = full_rgb[y0:y1, x0:x1]
     if crop.size < 100:
         return None
 
     h, s, v = rgb_to_hsv_cv(crop)
-    # 号主名字为青绿/嫩绿色（H 约 45~112，高亮度 V >= 120）或亮绿字芯（G 显著高于 R）
     r = crop[:, :, 0].astype(np.float32)
     g = crop[:, :, 1].astype(np.float32)
     b = crop[:, :, 2].astype(np.float32)
     is_cyan_text = (
-        ((h >= 45.0) & (h <= 112.0) & (s >= 40.0) & (v >= 120.0))
-        | ((g >= r + 18.0) & (g >= 145.0) & (b >= 75.0))
+        ((h >= 42.0) & (h <= 115.0) & (s >= 35.0) & (v >= 115.0))
+        | ((g >= r + 16.0) & (g >= 140.0) & (b >= 70.0))
     )
 
-    if int(is_cyan_text.sum()) < 25:
+    if int(is_cyan_text.sum()) < 20:
         return None
 
-    # 定位青色文字行，紧裁出该行（顺带避开下方的侠友名和左侧帮会圆标）
+    # 定位青绿文字紧密行框，避开下方橙红侠友名
     ys, xs = np.nonzero(is_cyan_text)
-    ty0 = max(0, int(ys.min()) - 6)
-    ty1 = min(crop.shape[0], int(ys.max()) + 6)
-    tx0 = max(0, int(xs.min()) - 6)
-    tx1 = min(crop.shape[1], int(xs.max()) + 8)
-    if ty1 - ty0 < 6 or tx1 - tx0 < 16:
+    ty0 = max(0, int(ys.min()) - 8)
+    ty1 = min(crop.shape[0], int(ys.max()) + 8)
+    tx0 = max(0, int(xs.min()) - 8)
+    tx1 = min(crop.shape[1], int(xs.max()) + 10)
+    if ty1 - ty0 < 6 or tx1 - tx0 < 14:
         return None
 
-    # 生成高对比白底黑字图并放大 3 倍，Windows OCR 识别率极高
-    sub_mask = is_cyan_text[ty0:ty1, tx0:tx1]
-    bw = np.where(sub_mask, 15, 250).astype(np.uint8)
-    # 四周留白便于 OCR 切词
-    padded = np.pad(bw, ((14, 14), (18, 18)), mode="constant", constant_values=250)
+    # 用平滑连续强度（而非硬二值化）保留汉字抗锯齿笔画：绿色突出度越高墨色越深，背景为纯白
+    sub = crop[ty0:ty1, tx0:tx1].astype(np.float32)
+    sr, sg, sb = sub[:, :, 0], sub[:, :, 1], sub[:, :, 2]
+    # 号主字为高绿低红亮字，计算绿青突出度并映射到平滑灰度墨迹
+    green_excess = np.clip((sg - sr) * 2.2 + np.maximum(0.0, sg - 140.0) * 1.1, 0.0, 255.0)
+    gray_ink = np.clip(255.0 - green_excess, 0.0, 255.0).astype(np.uint8)
+    # 轻微拉大对比度但保留边缘抗锯齿
+    padded = np.pad(gray_ink, ((18, 18), (24, 24)), mode="constant", constant_values=255)
     im = Image.fromarray(padded, mode="L").convert("RGB")
-    scale = 3 if padded.shape[0] < 60 else 2
+    scale = 4 if padded.shape[0] < 55 else 3
     return im.resize((im.width * scale, im.height * scale), Image.Resampling.BICUBIC)
+
+
+def prepare_owner_id_rgb_fallback(full_rgb: "np.ndarray") -> Optional[Image.Image]:
+    """备选方案：直接裁剪牌桌正中偏上原彩图放大 3 倍交由系统 OCR（自然抗锯齿，兼容不同光影）。"""
+    if full_rgb is None or full_rgb.size == 0:
+        return None
+    H, W = full_rgb.shape[:2]
+    crop = full_rgb[int(H * 0.34) : int(H * 0.50), int(W * 0.38) : int(W * 0.62)]
+    if crop.size < 100:
+        return None
+    im = Image.fromarray(crop, mode="RGB")
+    return im.resize((im.width * 3, im.height * 3), Image.Resampling.BICUBIC)
 
 
 def clean_ocr_player_name(lines: list[str]) -> Optional[str]:

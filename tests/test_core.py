@@ -145,11 +145,11 @@ class TestRulesOCRAndStuckRecord(unittest.TestCase):
 
     def test_updater_version_and_validation(self) -> None:
         self.assertEqual(GITHUB_REPO, "ltznhy-dev/xinye-helper")
-        self.assertEqual(parse_version("v2.2.2"), (2, 2, 2))
-        self.assertTrue(is_newer_version("v2.3.0", "2.2.2"))
-        self.assertTrue(is_newer_version("v2.10.0", "2.2.2"))
-        self.assertFalse(is_newer_version("v2.2.2", "2.2.2"))
-        self.assertFalse(is_newer_version("v2.1.9", "2.2.2"))
+        self.assertEqual(parse_version("v2.2.3"), (2, 2, 3))
+        self.assertTrue(is_newer_version("v2.3.0", "2.2.3"))
+        self.assertTrue(is_newer_version("v2.10.0", "2.2.3"))
+        self.assertFalse(is_newer_version("v2.2.3", "2.2.3"))
+        self.assertFalse(is_newer_version("v2.1.9", "2.2.3"))
 
         rel = _extract_release_info(
             {
@@ -253,11 +253,25 @@ class TestUISmoke(unittest.TestCase):
             g.destroy()
 
             rel = ReleaseInfo("v9.9.9", "9.9.9", "测试版本", "更新日志", "https://github.com/ltznhy-dev/xinye-helper")
-            u = UpdateDialog(app, "2.2.2", rel, on_restart_requested=lambda: None, dpi_scale=1.5)
+            u = UpdateDialog(app, "2.2.3", rel, on_restart_requested=lambda: None, dpi_scale=1.5)
             u.update_idletasks()
             u.destroy()
         finally:
             app._on_close()
+
+    def test_windows_ocr_pipeline(self) -> None:
+        from PIL import Image, ImageDraw
+        from core.win32 import windows_ocr_lines
+
+        im = Image.new("RGB", (320, 90), (255, 255, 255))
+        draw = ImageDraw.Draw(im)
+        draw.text((24, 28), "XINYE 2026", fill=(0, 0, 0))
+        lines, err = windows_ocr_lines(im, timeout=10.0)
+        # 只要不是调用语法错误（Windows Server 跑测试机可能未装语言包返回 err='系统未安装中文 OCR 语言包'）
+        if err and "未安装" not in err:
+            self.fail(f"WinRT OCR 调用报错: {err}")
+        if not err:
+            self.assertIsInstance(lines, list)
 
 
 if __name__ == "__main__":
