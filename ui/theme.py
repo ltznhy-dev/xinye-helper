@@ -231,8 +231,8 @@ class ToggleSwitch(tk.Canvas):
         w = max(36, int(round(38 * scale)))
         h = max(20, int(round(20 * scale)))
         super().__init__(parent, width=w, height=h, bg=bg, highlightthickness=0, bd=0, cursor="hand2")
-        self._w = w
-        self._h = h
+        self._sw_w = w
+        self._sw_h = h
         self._value = bool(initial)
         self._on_change = on_change
         self._on_color = on_color
@@ -256,7 +256,7 @@ class ToggleSwitch(tk.Canvas):
 
     def _draw(self) -> None:
         self.delete("all")
-        w, h = self._w, self._h
+        w, h = self._sw_w, self._sw_h
         r = h // 2
         track = self._on_color if self._value else self._off_color
         # 圆角胶囊轨道

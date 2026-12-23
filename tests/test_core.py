@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -144,11 +145,11 @@ class TestRulesOCRAndStuckRecord(unittest.TestCase):
 
     def test_updater_version_and_validation(self) -> None:
         self.assertEqual(GITHUB_REPO, "ltznhy-dev/xinye-helper")
-        self.assertEqual(parse_version("v2.2.1"), (2, 2, 1))
-        self.assertTrue(is_newer_version("v2.3.0", "2.2.1"))
-        self.assertTrue(is_newer_version("v2.10.0", "2.2.1"))
-        self.assertFalse(is_newer_version("v2.2.1", "2.2.1"))
-        self.assertFalse(is_newer_version("v2.1.9", "2.2.1"))
+        self.assertEqual(parse_version("v2.2.2"), (2, 2, 2))
+        self.assertTrue(is_newer_version("v2.3.0", "2.2.2"))
+        self.assertTrue(is_newer_version("v2.10.0", "2.2.2"))
+        self.assertFalse(is_newer_version("v2.2.2", "2.2.2"))
+        self.assertFalse(is_newer_version("v2.1.9", "2.2.2"))
 
         rel = _extract_release_info(
             {
@@ -227,6 +228,36 @@ class TestNumpyVision(unittest.TestCase):
         bank = TemplateBank(templates_dir())
         self.assertEqual(bank.missing_core(), [])
         self.assertTrue(bank.has_monthly_templates())
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows 图形界面冒烟测试仅在 Windows 运行")
+class TestUISmoke(unittest.TestCase):
+    def test_custom_widgets_and_app_startup(self) -> None:
+        from ui.app import XinyeApp
+        from ui.guide import GuideDialog
+        from ui.updater_dialog import UpdateDialog
+        from core.updater import ReleaseInfo
+
+        app = XinyeApp()
+        try:
+            app.withdraw()
+            app.update_idletasks()
+            # 测试迷你模式来回切换与各对话框实例化
+            app.toggle_mini_mode()
+            app.update_idletasks()
+            app.toggle_mini_mode()
+            app.update_idletasks()
+
+            g = GuideDialog(app, show_on_start=False, on_toggle_show_on_start=lambda _v: None, dpi_scale=1.5)
+            g.update_idletasks()
+            g.destroy()
+
+            rel = ReleaseInfo("v9.9.9", "9.9.9", "测试版本", "更新日志", "https://github.com/ltznhy-dev/xinye-helper")
+            u = UpdateDialog(app, "2.2.2", rel, on_restart_requested=lambda: None, dpi_scale=1.5)
+            u.update_idletasks()
+            u.destroy()
+        finally:
+            app._on_close()
 
 
 if __name__ == "__main__":
