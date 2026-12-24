@@ -561,6 +561,30 @@ class WindowWorker:
         self.running = False
         return True
 
+    # ---- 误点分享弹窗自愈检测 ----
+
+    def _detect_share_popup(self, work_gray, ww: int, wh: int) -> tuple[Optional[tuple[int, int]], float, float]:
+        """检测是否误进入了战绩「分享弹窗」（左下「角色信息/游戏图标」+ 右上菱形「✕」）。
+
+        返回: (关闭叉工作图坐标 (wx, wy), bar_score, close_score)
+        """
+        if not self.bank.has_share_templates():
+            return None, 0.0, 0.0
+        bar_m, bar_sc, _ = self.bank.match_multiscale(
+            work_gray, "share_bar", threshold=0.68, work_height=wh, hint=self._scale_hint, wide=False
+        )
+        close_m, close_sc, _ = self.bank.match_multiscale(
+            work_gray, "share_close", threshold=0.70, work_height=wh, hint=self._scale_hint, wide=False
+        )
+        if bar_m is not None:
+            if close_m is not None:
+                return (close_m.cx, close_m.cy), bar_sc, close_sc
+            # 已确认在分享界面但右上叉因背景光晕分数略低，点击固定相对坐标 (0.900, 0.106)
+            return (int(ww * 0.900), int(wh * 0.106)), bar_sc, close_sc
+        if close_m is not None and close_m.score >= 0.84:
+            return (close_m.cx, close_m.cy), bar_sc, close_sc
+        return None, bar_sc, close_sc
+
     # ---- 月卡检测逻辑 ----
 
     def _detect_monthly_card(self, work_rgb, work_gray, wh: int) -> tuple[Optional[Match], float, float]:
@@ -607,6 +631,24 @@ class WindowWorker:
         # ① 顶号/长时间无进展检测
         if self._check_stuck_timeout(now, full_rgb=full_rgb):
             return
+
+        # ①.5 最高优先级检查：若误触弹出「战绩分享」弹窗，立刻点右上角 ✕ 关闭并恢复常规流程
+        if self.bank.has_share_templates() and (self._tick_count % 2 == 1 or self.state == State.WAIT_PERSPECTIVE):
+            share_xy, bar_sc, close_sc = self._detect_share_popup(work_gray, ww, wh)
+            scores["share"] = max(bar_sc, close_sc)
+            if share_xy is not None:
+                self._mark_progress()
+                self.log(
+                    f"检测到「分享弹窗」(栏={bar_sc:.2f}, 叉={close_sc:.2f}) -> 点击右上角 ✕ 关闭"
+                )
+                self.action = "关闭分享弹窗"
+                self.click_work_point(
+                    share_xy[0], share_xy[1], ww, wh, full_w, full_h, "关闭分享弹窗", hold_sec=0.105
+                )
+                self.state = State.IDLE
+                self._state_until = now + 1.1
+                self.last_scores = scores
+                return
 
         # ② 优先检查早 5 点「月卡嘉赠」弹窗
         rush = is_in_monthly_rush_window(
@@ -895,7 +937,10 @@ class WindowWorker:
                 ch_m = Match("challenge", play_m.x, play_m.y, play_m.w, play_m.h, play_m.score)
             play_m = None
 
-        in_action = any((yellow, play_m, ch_m, fo_m))
+        # 重要：结算界面右下角有金黄色奖励方块和再来一局，纯色块 yellow 不能单独触发选牌，
+        # 必须由「出牌 / 质疑 / 强开」模板命中（或 yellow 配合 play 模板分 >= 0.56 且再来一局分 < 0.45）才确认在对局操作阶段！
+        yellow_confirmed = (yellow is not None) and (play_sc >= 0.56) and (again_sc < 0.45)
+        in_action = any((play_m, ch_m, fo_m)) or yellow_confirmed
 
         # 3. 确认弹窗
         conf_m, conf_sc = self.bank.match_one(

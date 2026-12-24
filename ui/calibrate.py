@@ -23,6 +23,8 @@ TEMPLATE_CHOICES = [
     ("出牌", "play"),
     ("月卡领取", "monthly_claim"),
     ("月卡标题", "monthly_title"),
+    ("分享关闭", "share_close"),
+    ("分享界面", "share_bar"),
     ("确认", "confirm"),
     ("质疑", "challenge"),
 ]

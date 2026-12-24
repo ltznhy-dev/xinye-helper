@@ -23,6 +23,7 @@ from core.vision import (
     clean_ocr_player_name,
     hand_box_px,
     hand_region_problem,
+    is_in_share_button_zone,
     is_valid_again,
     np,
     pick_hand_point,
@@ -38,7 +39,7 @@ class TestConfigAndPaths(unittest.TestCase):
         self.assertTrue((ad / "app.ico").exists(), "缺少 app.ico")
         self.assertTrue((ad / "icon_256.png").exists(), "缺少 icon_256.png")
         td = templates_dir()
-        for name in ("再来一局.png", "视角.png", "出牌.png", "月卡领取.png", "月卡标题.png"):
+        for name in ("再来一局.png", "视角.png", "出牌.png", "月卡领取.png", "月卡标题.png", "分享关闭.png", "分享界面.png"):
             self.assertTrue((td / name).exists(), f"缺少模板: {name}")
 
     def test_baselines_calibrated(self) -> None:
@@ -130,7 +131,9 @@ class TestRulesOCRAndStuckRecord(unittest.TestCase):
         avoid = [Match("play", 520, 340, 80, 80, 0.95)]
         for _ in range(30):
             x, y, _slot = pick_hand_point(1000, 500, [0.35, 0.70, 0.65, 0.95], 3, avoid=avoid)
-            self.assertTrue(x <= 670)
+            self.assertTrue(x <= 650)
+            # 即使绿框拉到覆盖分享按钮区域，选牌点也必须硬避开分享禁区
+            self.assertFalse(is_in_share_button_zone(x, y, 1000, 500))
 
     def test_again_validation(self) -> None:
         self.assertTrue(is_valid_again(800, 450, Match("again", 350, 340, 120, 40, 0.85), 0.75))
@@ -145,11 +148,11 @@ class TestRulesOCRAndStuckRecord(unittest.TestCase):
 
     def test_updater_version_and_validation(self) -> None:
         self.assertEqual(GITHUB_REPO, "ltznhy-dev/xinye-helper")
-        self.assertEqual(parse_version("v2.2.3"), (2, 2, 3))
-        self.assertTrue(is_newer_version("v2.3.0", "2.2.3"))
-        self.assertTrue(is_newer_version("v2.10.0", "2.2.3"))
-        self.assertFalse(is_newer_version("v2.2.3", "2.2.3"))
-        self.assertFalse(is_newer_version("v2.1.9", "2.2.3"))
+        self.assertEqual(parse_version("v2.2.4"), (2, 2, 4))
+        self.assertTrue(is_newer_version("v2.3.0", "2.2.4"))
+        self.assertTrue(is_newer_version("v2.10.0", "2.2.4"))
+        self.assertFalse(is_newer_version("v2.2.4", "2.2.4"))
+        self.assertFalse(is_newer_version("v2.1.9", "2.2.4"))
 
         rel = _extract_release_info(
             {
@@ -228,6 +231,7 @@ class TestNumpyVision(unittest.TestCase):
         bank = TemplateBank(templates_dir())
         self.assertEqual(bank.missing_core(), [])
         self.assertTrue(bank.has_monthly_templates())
+        self.assertTrue(bank.has_share_templates())
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows 图形界面冒烟测试仅在 Windows 运行")

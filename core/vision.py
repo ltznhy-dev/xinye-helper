@@ -39,6 +39,8 @@ DEFAULT_TEMPLATE_BASELINES: dict[str, float] = {
     "your_turn": 821.0,
     "monthly_title": 1080.0,
     "monthly_claim": 1080.0,
+    "share_close": 1080.0,
+    "share_bar": 1080.0,
 }
 
 # 宽域多尺度兜底档位（覆盖非 16:9 拉伸窗口与系统不同 UI 缩放档位）
@@ -81,6 +83,8 @@ TEMPLATE_ROIS: dict[str, tuple[float, float, float, float]] = {
     "your_turn": (0.18, 0.08, 0.82, 0.86),
     "monthly_title": (0.08, 0.10, 0.46, 0.38),
     "monthly_claim": (0.60, 0.76, 0.99, 0.99),
+    "share_close": (0.82, 0.03, 0.98, 0.22),
+    "share_bar": (0.04, 0.86, 0.36, 0.99),
 }
 
 TEMPLATE_ALIASES: dict[str, tuple[str, ...]] = {
@@ -93,6 +97,8 @@ TEMPLATE_ALIASES: dict[str, tuple[str, ...]] = {
     "your_turn": ("轮到你了", "your_turn"),
     "monthly_title": ("月卡标题", "monthly_title"),
     "monthly_claim": ("月卡领取", "monthly_claim"),
+    "share_close": ("分享关闭", "share_close"),
+    "share_bar": ("分享界面", "share_bar"),
 }
 
 
@@ -518,6 +524,11 @@ def hand_region_problem(x0: float, y0: float, x1: float, y1: float) -> Optional[
     return None
 
 
+def is_in_share_button_zone(x: int, y: int, width: int, height: int) -> bool:
+    """结算界面「分享」圆钮位于 x∈[0.57,0.63], y∈[0.87,0.98]，选牌必须硬避开该禁区。"""
+    return (width * 0.562 <= x <= width * 0.638) and (height * 0.865 <= y <= height * 0.990)
+
+
 def pick_hand_point(
     width: int,
     height: int,
@@ -527,9 +538,9 @@ def pick_hand_point(
     avoid: Optional[list[Match]] = None,
 ) -> tuple[int, int, int]:
     x0, y0, x1, y1 = hand_box_px(width, height, hand_region)
-    x1 = min(x1, int(width * 0.67))
+    x1 = min(x1, int(width * 0.65))
     if x1 <= x0 + 10:
-        x0, x1 = int(width * 0.35), int(width * 0.62)
+        x0, x1 = int(width * 0.35), int(width * 0.57)
 
     slots_n = max(1, int(hand_slots))
     slots = [max(0, min(slots_n - 1, int(slot)))] if slot is not None else list(range(slots_n))
@@ -541,14 +552,19 @@ def pick_hand_point(
         slot_w = max((x1 - x0) // slots_n, 8)
         cx0 = x0 + try_slot * slot_w + int(slot_w * 0.28)
         cx1 = x0 + try_slot * slot_w + int(slot_w * 0.72)
-        cy0 = y0 + int((y1 - y0) * 0.38)
-        cy1 = y0 + int((y1 - y0) * 0.85)
+        cy0 = y0 + int((y1 - y0) * 0.35)
+        cy1 = y0 + int((y1 - y0) * 0.82)
         if cx1 <= cx0:
             cx0, cx1 = x0 + 2, max(x0 + 2, x1 - 2)
         if cy1 <= cy0:
             cy0, cy1 = y0 + 2, max(y0 + 2, y1 - 2)
         bx = random.randint(cx0, max(cx0, cx1))
         by = random.randint(cy0, max(cy0, cy1))
+        # 硬避开结算界面「分享」按钮禁区（防切换结算瞬间误点出分享弹窗）
+        if is_in_share_button_zone(bx, by, width, height):
+            by = min(by, int(height * 0.855))
+            if is_in_share_button_zone(bx, by, width, height):
+                bx = min(bx, int(width * 0.555))
         hit = False
         for av in avoid_list:
             pad = 12
@@ -558,7 +574,9 @@ def pick_hand_point(
         if not hit:
             return bx, by, try_slot
 
-    return (x0 + x1) // 2, (y0 + y1) // 2, 0
+    fx = min((x0 + x1) // 2, int(width * 0.555))
+    fy = min((y0 + y1) // 2, int(height * 0.855))
+    return fx, fy, 0
 
 
 def is_valid_again(width: int, height: int, again: Match, threshold: float) -> bool:
@@ -683,6 +701,9 @@ class TemplateBank:
 
     def has_monthly_templates(self) -> bool:
         return "monthly_claim" in self.raw_rgb
+
+    def has_share_templates(self) -> bool:
+        return ("share_close" in self.raw_rgb) or ("share_bar" in self.raw_rgb)
 
     def baseline_for(self, key: str) -> float:
         return float(self.baselines.get(key, 821.0))

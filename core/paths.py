@@ -10,7 +10,7 @@ APP_NAME = "新叶助手-交子不烧心"
 APP_SHORT_NAME = "新叶助手"
 APP_SPONSOR = "交子不烧心"
 APP_SUBTITLE = "逆水寒心机牌 · 全分辨率多窗挂机"
-APP_VERSION = "2.2.3"
+APP_VERSION = "2.2.4"
 GITHUB_REPO = "ltznhy-dev/xinye-helper"
 
 

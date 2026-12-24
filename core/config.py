@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_HAND_REGION = [0.389, 0.710, 0.603, 0.927]
+DEFAULT_HAND_REGION = [0.380, 0.710, 0.575, 0.895]
 DEFAULT_WINDOW_KEYWORDS = [
     "逆水寒手游桌面版",
     "逆水寒手游",
