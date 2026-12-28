@@ -378,7 +378,7 @@ class SegmentedControl(tk.Canvas):
         size: int = 9,
     ) -> None:
         self._outer_bg = _parent_bg(parent)
-        self._options = list(options)
+        self._seg_items = list(options)
         self._values = [v for v, _ in options]
         self._labels = [lbl for _, lbl in options]
         self._value = initial if initial in self._values else self._values[0]
@@ -392,7 +392,7 @@ class SegmentedControl(tk.Canvas):
         max_tw = max(tf.measure(lbl) for lbl in self._labels)
         th = tf.metrics("linespace")
         self._pad = 3
-        self._cw = max(140, (max_tw + 20) * len(self._options) + self._pad * 2)
+        self._cw = max(140, (max_tw + 20) * len(self._seg_items) + self._pad * 2)
         self._ch = max(28, th + 12)
 
         idx = self._values.index(self._value)
@@ -423,7 +423,7 @@ class SegmentedControl(tk.Canvas):
             self._render()
 
     def _on_click(self, event) -> None:
-        n = len(self._options)
+        n = len(self._seg_items)
         if n <= 0 or self._cw <= 0:
             return
         idx = int(event.x / (self._cw / float(n)))
@@ -462,7 +462,7 @@ class SegmentedControl(tk.Canvas):
     def _render(self) -> None:
         self.delete("all")
         cw, ch, pad = self._cw, self._ch, self._pad
-        n = max(1, len(self._options))
+        n = max(1, len(self._seg_items))
 
         self._bg_photo = make_rounded_photo(
             cw, ch, 10, PALETTE["input"], border=PALETTE["border"], outer_bg=self._outer_bg
