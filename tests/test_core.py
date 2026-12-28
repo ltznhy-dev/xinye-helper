@@ -78,8 +78,16 @@ class TestConfigAndPaths(unittest.TestCase):
             self.assertEqual(loaded.stuck_timeout_minutes, 8)
             self.assertFalse(loaded.show_guide_on_start)
             self.assertTrue(loaded.auto_detect_player_id)
+            self.assertEqual(loaded.custom_update_base_url, "https://pika-pokemon.com")
             self.assertEqual(loaded.get_profile("slot_0").alias, "神不欢笑")
             self.assertTrue(loaded.get_profile("slot_0").manual_alias)
+
+            # 旧版本保存了空字符串 custom_update_base_url 时，自动升级为默认 pika 极速源
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            raw["custom_update_base_url"] = ""
+            p.write_text(json.dumps(raw), encoding="utf-8")
+            migrated = AppConfig.load(p)
+            self.assertEqual(migrated.custom_update_base_url, "https://pika-pokemon.com")
 
 
 class TestRulesOCRAndStuckRecord(unittest.TestCase):
@@ -171,20 +179,22 @@ class TestRulesOCRAndStuckRecord(unittest.TestCase):
 
         rel = _extract_release_info(
             {
-                "tag_name": "v2.3.0",
-                "name": "新叶助手 v2.3.0",
-                "body": "修复识别稳定性",
-                "html_url": "https://github.com/ltznhy-dev/xinye-helper/releases/tag/v2.3.0",
-                "assets": [
-                    {"name": "使用说明.txt", "browser_download_url": "https://example.com/a.txt", "size": 3000},
-                    {"name": "XinyeHelper-v2.3.0.exe", "browser_download_url": "https://example.com/app.exe", "size": 20000000},
-                ],
+                "tag_name": "v2.3.1",
+                "name": "新叶助手 v2.3.1",
+                "body": "接入 pika-pokemon.com 极速源",
+                "html_url": "https://pika-pokemon.com/xinye/",
+                "asset_name": "XinyeHelper-v2.3.1.exe",
+                "asset_url": "https://pika-pokemon.com/api/xinye/download",
+                "fallback_asset_url": "https://github.com/ltznhy-dev/xinye-helper/releases/download/v2.3.1/XinyeHelper-v2.3.1.exe",
+                "asset_size": 29200000,
             },
             GITHUB_REPO,
         )
-        self.assertEqual(rel.version, "2.3.0")
-        self.assertEqual(rel.asset_name, "XinyeHelper-v2.3.0.exe")
-        self.assertEqual(rel.asset_size, 20000000)
+        self.assertEqual(rel.version, "2.3.1")
+        self.assertEqual(rel.asset_name, "XinyeHelper-v2.3.1.exe")
+        self.assertEqual(rel.asset_url, "https://pika-pokemon.com/api/xinye/download")
+        self.assertIn("github.com", rel.fallback_asset_url)
+        self.assertEqual(rel.asset_size, 29200000)
 
         with tempfile.TemporaryDirectory() as tmp:
             bad_html = Path(tmp) / "bad.exe"

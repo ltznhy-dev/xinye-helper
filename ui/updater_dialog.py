@@ -109,7 +109,7 @@ class UpdateDialog(tk.Toplevel):
         sw.pack(side=tk.LEFT)
         tk.Label(
             opt_row,
-            text="优先通过国内加速节点下载（校验通过后直接生成新版 exe）",
+            text="优先通过 pika-pokemon.com / 国内加速节点下载（完整校验后生成新版 exe）",
             font=font(8),
             bg=c["bg"],
             fg=c["muted"],
@@ -206,6 +206,7 @@ class UpdateDialog(tk.Toplevel):
                 self.release.asset_url,
                 dest,
                 expected_size=self.release.asset_size,
+                fallback_url=self.release.fallback_asset_url,
                 use_cn_mirror=self._use_mirror,
                 on_progress=lambda d, t, s: self.after(0, lambda: self._set_progress(d, t, s)),
                 cancel_check=lambda: self._cancelled,

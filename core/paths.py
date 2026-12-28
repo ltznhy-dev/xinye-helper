@@ -10,8 +10,9 @@ APP_NAME = "新叶助手-交子不烧心"
 APP_SHORT_NAME = "新叶助手"
 APP_SPONSOR = "交子不烧心"
 APP_SUBTITLE = "逆水寒心机牌 · 全分辨率多窗挂机"
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.3.1"
 GITHUB_REPO = "ltznhy-dev/xinye-helper"
+PORTAL_BASE_URL = "https://pika-pokemon.com"
 
 
 def is_frozen() -> bool:

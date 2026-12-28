@@ -46,6 +46,7 @@ class ReleaseInfo:
     asset_name: str = ""
     asset_url: str = ""
     asset_size: int = 0
+    fallback_asset_url: str = ""
 
 
 @dataclass
@@ -109,6 +110,7 @@ def _extract_release_info(data: dict, repo: str) -> ReleaseInfo:
     asset_name = str(data.get("asset_name") or "")
     asset_url = str(data.get("asset_url") or data.get("download_url") or "")
     asset_size = int(data.get("asset_size") or 0)
+    fallback_asset_url = str(data.get("fallback_asset_url") or "")
 
     assets = data.get("assets")
     if not asset_url and isinstance(assets, list):
@@ -143,6 +145,7 @@ def _extract_release_info(data: dict, repo: str) -> ReleaseInfo:
         asset_name=asset_name,
         asset_url=asset_url,
         asset_size=asset_size,
+        fallback_asset_url=fallback_asset_url,
     )
 
 
@@ -231,6 +234,7 @@ def download_release_asset(
     dest_path: Path,
     *,
     expected_size: int = 0,
+    fallback_url: str = "",
     use_cn_mirror: bool = True,
     on_progress: Optional[Callable[[int, int, str], None]] = None,
     cancel_check: Optional[Callable[[], bool]] = None,
@@ -239,10 +243,18 @@ def download_release_asset(
     """先下载到 %TEMP% 校验完整后再原子落盘为目标 .exe，绝不污染应用目录。"""
     urls: list[tuple[str, str]] = []
     is_github = "github.com" in asset_url or "githubusercontent.com" in asset_url
+    if not is_github:
+        urls.append(("pika 极速节点", asset_url))
     if use_cn_mirror and is_github:
         for idx, prefix in enumerate(CN_DOWNLOAD_MIRRORS, start=1):
             urls.append((f"国内加速节点 {idx}", f"{prefix}{asset_url}"))
-    urls.append(("直连下载", asset_url))
+    if is_github:
+        urls.append(("GitHub 直连", asset_url))
+    if fallback_url and fallback_url != asset_url:
+        if use_cn_mirror and ("github.com" in fallback_url or "githubusercontent.com" in fallback_url):
+            for idx, prefix in enumerate(CN_DOWNLOAD_MIRRORS, start=1):
+                urls.append((f"备用加速节点 {idx}", f"{prefix}{fallback_url}"))
+        urls.append(("GitHub 备用直连", fallback_url))
 
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = Path(tempfile.gettempdir()) / f"xinye_dl_{os.getpid()}.tmp"

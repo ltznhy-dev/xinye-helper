@@ -125,8 +125,8 @@ class AppConfig:
     # 首次打开软件弹出新手引导 & 自动检查更新
     show_guide_on_start: bool = True
     auto_check_update: bool = True
-    # 可选：自定义国内/自建下载站地址（例如 pika 工具页地址），优先于 GitHub 直连
-    custom_update_base_url: str = ""
+    # 首选 pika-pokemon.com 极速分发站（不可达时自动回退国内镜像与 GitHub）
+    custom_update_base_url: str = "https://pika-pokemon.com"
 
     # 默认手牌区（新窗口继承）
     default_hand_region: list[float] = field(default_factory=lambda: list(DEFAULT_HAND_REGION))
@@ -192,6 +192,8 @@ class AppConfig:
             "hotkey_stop",
         ):
             if key in raw:
+                if key == "custom_update_base_url" and not str(raw[key] or "").strip():
+                    continue
                 setattr(cfg, key, raw[key])
 
         if cfg.speed_mode not in SPEED_PRESETS:

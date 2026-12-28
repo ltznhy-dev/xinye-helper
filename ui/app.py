@@ -455,7 +455,7 @@ class XinyeApp(tk.Tk):
         row_u, _ = build_toggle_row(
             f,
             "启动时自动检查版本更新",
-            f"仓库: {GITHUB_REPO}（当前 v{APP_VERSION}）",
+            f"首选 pika-pokemon.com 极速源 · 当前 v{APP_VERSION}",
             cfg.auto_check_update,
             lambda v: self._set_cfg("auto_check_update", v),
             scale=self._dpi,
