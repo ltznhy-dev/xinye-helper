@@ -272,8 +272,8 @@ class XinyeApp(tk.Tk):
         ).pack(anchor="center", pady=(6, 0))
 
         # 4. 底部真圆角卡片抽屉（带 60FPS 滑动 Tab！）
-        drawer_wrap = tk.Frame(self.main_wrap, bg=c["bg"], padx=16, pady=(6, 14))
-        drawer_wrap.pack(fill=tk.X)
+        drawer_wrap = tk.Frame(self.main_wrap, bg=c["bg"])
+        drawer_wrap.pack(fill=tk.X, padx=16, pady=(6, 14))
         drawer = RoundedPanel(drawer_wrap, fill=c["surface"], border=c["border"], radius=16, padx=14, pady=12)
         drawer.pack(fill=tk.X)
 
