@@ -645,7 +645,7 @@ class RoundedPanel(tk.Frame):
 
         self._bg_canvas = tk.Canvas(self, bg=outer, highlightthickness=0, bd=0)
         self._bg_canvas.place(x=0, y=0, relwidth=1.0, relheight=1.0)
-        self._bg_canvas.lower()
+        tk.Misc.lower(self._bg_canvas)
 
         self.body = tk.Frame(self, bg=fill)
         self.body.pack(fill=tk.BOTH, expand=True, padx=padx, pady=pady)
