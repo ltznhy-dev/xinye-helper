@@ -39,6 +39,7 @@ DEFAULT_TEMPLATE_BASELINES: dict[str, float] = {
     "your_turn": 821.0,
     "monthly_title": 1080.0,
     "monthly_claim": 1080.0,
+    "monthly_reward": 1080.0,
     "share_close": 1080.0,
     "share_bar": 1080.0,
 }
@@ -83,6 +84,7 @@ TEMPLATE_ROIS: dict[str, tuple[float, float, float, float]] = {
     "your_turn": (0.18, 0.08, 0.82, 0.86),
     "monthly_title": (0.08, 0.10, 0.46, 0.38),
     "monthly_claim": (0.60, 0.76, 0.99, 0.99),
+    "monthly_reward": (0.35, 0.32, 0.65, 0.58),
     "share_close": (0.82, 0.03, 0.98, 0.22),
     "share_bar": (0.04, 0.86, 0.36, 0.99),
 }
@@ -97,6 +99,7 @@ TEMPLATE_ALIASES: dict[str, tuple[str, ...]] = {
     "your_turn": ("轮到你了", "your_turn"),
     "monthly_title": ("月卡标题", "monthly_title"),
     "monthly_claim": ("月卡领取", "monthly_claim"),
+    "monthly_reward": ("月卡奖励", "monthly_reward"),
     "share_close": ("分享关闭", "share_close"),
     "share_bar": ("分享界面", "share_bar"),
 }
@@ -701,6 +704,9 @@ class TemplateBank:
 
     def has_monthly_templates(self) -> bool:
         return "monthly_claim" in self.raw_rgb
+
+    def has_monthly_reward_template(self) -> bool:
+        return "monthly_reward" in self.raw_rgb
 
     def has_share_templates(self) -> bool:
         return ("share_close" in self.raw_rgb) or ("share_bar" in self.raw_rgb)

@@ -1,4 +1,4 @@
-"""新叶助手-交子不烧心 · 主界面（DPI 全适配 / 现代组件 / 无裁切迷你条 / 首次引导）。"""
+"""新叶助手-交子不烧心 · v2.3 高颜值抗锯齿圆角 + 60FPS 微动效多窗口主控台。"""
 
 from __future__ import annotations
 
@@ -30,20 +30,22 @@ from core.win32 import GlobalHotkey, get_system_dpi_scale, is_admin
 from core.worker import WorkerSnapshot
 from ui.calibrate import CalibrateDialog
 from ui.guide import GuideDialog
-from ui.updater_dialog import UpdateDialog
 from ui.theme import (
     PALETTE,
     Badge,
     PillButton,
+    PulseDot,
+    RoundedPanel,
     SegmentedControl,
     build_toggle_row,
     font,
     mono,
 )
+from ui.updater_dialog import UpdateDialog
 
 
 class XinyeApp(tk.Tk):
-    """新叶助手-交子不烧心 · 高颜值多窗口挂机主控台。"""
+    """新叶助手-交子不烧心 · 真圆角微动效多窗口挂机主控台。"""
 
     def __init__(self) -> None:
         super().__init__()
@@ -74,9 +76,9 @@ class XinyeApp(tk.Tk):
         self._fit_main_window()
         self._register_hotkey()
 
-        self.manager.emit_log(f"{APP_NAME} v{APP_VERSION} 已就绪（全分辨率自适应引擎）")
+        self.manager.emit_log(f"{APP_NAME} v{APP_VERSION} 已就绪（极速刷牌 + 抗锯齿动效 UI）")
         if self.manager.bank.has_monthly_templates():
-            self.manager.emit_log("早 5:00 小月卡「月卡嘉赠」自动领取已就绪")
+            self.manager.emit_log("早 5:00 小月卡领取 & 奖励浮层边缘关闭已就绪")
         self.refresh_windows()
 
         if self.manager.cfg.show_guide_on_start:
@@ -104,7 +106,7 @@ class XinyeApp(tk.Tk):
         if src.exists():
             try:
                 raw = Image.open(src).convert("RGBA")
-                sz_main = self._s(40)
+                sz_main = self._s(42)
                 sz_mini = self._s(30)
                 self._icon_photo = ImageTk.PhotoImage(raw.resize((sz_main, sz_main), Image.Resampling.LANCZOS))
                 self._mini_icon_photo = ImageTk.PhotoImage(raw.resize((sz_mini, sz_mini), Image.Resampling.LANCZOS))
@@ -117,10 +119,11 @@ class XinyeApp(tk.Tk):
     def _fit_main_window(self) -> None:
         self.update_idletasks()
         req_w = self.main_wrap.winfo_reqwidth() + self._s(16)
-        req_h = self.main_wrap.winfo_reqheight() + self._s(16)
-        w = max(self._s(510), req_w)
-        h = max(self._s(660), min(req_h + self._s(60), self._s(780)))
-        self.minsize(max(self._s(480), req_w), self._s(560))
+        req_h = self.main_wrap.winfo_reqheight() + self._s(14)
+        w = max(self._s(520), req_w)
+        # 紧贴内容高度，消除中间多余黑色空白区
+        h = max(self._s(590), min(req_h + self._s(16), self._s(760)))
+        self.minsize(max(self._s(490), req_w), self._s(540))
         self.geometry(f"{w}x{h}")
         self._saved_geometry = f"{w}x{h}"
 
@@ -145,7 +148,7 @@ class XinyeApp(tk.Tk):
         brand = tk.Frame(header, bg=c["surface"])
         brand.pack(side=tk.LEFT)
         if self._icon_photo is not None:
-            tk.Label(brand, image=self._icon_photo, bg=c["surface"]).pack(side=tk.LEFT, padx=(0, 11))
+            tk.Label(brand, image=self._icon_photo, bg=c["surface"]).pack(side=tk.LEFT, padx=(0, 12))
 
         title_col = tk.Frame(brand, bg=c["surface"])
         title_col.pack(side=tk.LEFT)
@@ -154,11 +157,11 @@ class XinyeApp(tk.Tk):
         row_t.pack(anchor="w")
         tk.Label(row_t, text=APP_SHORT_NAME, font=font(14, True), bg=c["surface"], fg=c["text"]).pack(side=tk.LEFT)
         Badge(
-            row_t, f"✦ {APP_SPONSOR}", bg=c["gold_bg"], fg=c["gold"], size=8, bold=True, padx=7, pady=2
-        ).pack(side=tk.LEFT, padx=(7, 0))
+            row_t, f"✦ {APP_SPONSOR}", bg=c["gold_bg"], fg=c["gold"], size=8, bold=True, padx=8, pady=2
+        ).pack(side=tk.LEFT, padx=(8, 0))
 
         row_sub = tk.Frame(title_col, bg=c["surface"])
-        row_sub.pack(anchor="w", pady=(2, 0))
+        row_sub.pack(anchor="w", pady=(3, 0))
         admin_ok = is_admin()
         tk.Label(
             row_sub,
@@ -169,13 +172,12 @@ class XinyeApp(tk.Tk):
         ).pack(side=tk.LEFT)
         tk.Label(
             row_sub,
-            text="  ·  全分辨率多窗  ·  F8 急停",
+            text=f"  ·  v{APP_VERSION}  ·  F8 急停",
             font=font(8),
             bg=c["surface"],
             fg=c["muted"],
         ).pack(side=tk.LEFT)
 
-        # 右侧控制按钮
         ctrl = tk.Frame(header, bg=c["surface"])
         ctrl.pack(side=tk.RIGHT)
         self.btn_master = PillButton(
@@ -187,63 +189,63 @@ class XinyeApp(tk.Tk):
             fg=c["ink"],
             bold=True,
             size=9,
-            padx=14,
+            padx=15,
             pady=7,
+            radius=12,
         )
         self.btn_master.pack(side=tk.LEFT, padx=(0, 6))
 
         PillButton(
-            ctrl, "迷你", self.toggle_mini_mode, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["text_sub"], size=9, padx=9, pady=7
+            ctrl, "迷你", self.toggle_mini_mode, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["text_sub"], size=9, padx=10, pady=7, radius=10
         ).pack(side=tk.LEFT, padx=(0, 6))
 
         PillButton(
-            ctrl, "说明", self.open_guide, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["gold"], size=9, padx=9, pady=7
+            ctrl, "说明", self.open_guide, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["gold"], size=9, padx=10, pady=7, radius=10
         ).pack(side=tk.LEFT)
 
-        # 顶栏翡翠微光分割线
         tk.Frame(self.main_wrap, bg=c["border"], height=1).pack(fill=tk.X)
 
-        # 2. 状态摘要条
+        # 2. 状态胶囊条
         strip = tk.Frame(self.main_wrap, bg=c["bg"], padx=16, pady=10)
         strip.pack(fill=tk.X)
-        self.badge_running = Badge(strip, "运行 0/0", bg=c["card"], fg=c["muted"], size=9)
+        self.badge_running = Badge(strip, "运行 0/0", bg=c["card"], fg=c["muted"], size=9, padx=10, pady=4)
         self.badge_running.pack(side=tk.LEFT, padx=(0, 6))
 
-        self.badge_rounds = Badge(strip, "总计 0 局", bg=c["card"], fg=c["text"], size=9)
+        self.badge_rounds = Badge(strip, "总计 0 局", bg=c["card"], fg=c["text"], size=9, padx=10, pady=4)
         self.badge_rounds.pack(side=tk.LEFT, padx=(0, 6))
 
-        self.badge_monthly = Badge(strip, "早5点月卡 · 监听中", bg=c["gold_bg"], fg=c["gold"], size=9)
+        self.badge_monthly = Badge(strip, "早5点月卡 · 监听中", bg=c["gold_bg"], fg=c["gold"], size=9, padx=10, pady=4)
         self.badge_monthly.pack(side=tk.LEFT)
 
         self.btn_update_pill = PillButton(
             strip,
-            "发现新版",
+            "✦ 发现新版",
             self._open_pending_update,
             bg=c["gold"],
             hover_bg=c["mint_hi"],
             fg=c["ink"],
             bold=True,
             size=8,
-            padx=9,
-            pady=3,
+            padx=10,
+            pady=4,
+            radius=12,
         )
-        # 有新版本时再动态 pack 显示
 
-        # 3. 多窗口列表区
+        # 3. 多窗口列表区（紧凑高度，消除空黑洞）
         sec_head = tk.Frame(self.main_wrap, bg=c["bg"], padx=16)
         sec_head.pack(fill=tk.X, pady=(0, 6))
         tk.Label(sec_head, text="游戏窗口", font=font(10, True), bg=c["bg"], fg=c["text"]).pack(side=tk.LEFT)
         tk.Label(
-            sec_head, text="任意大小均可识别 · 支持多开", font=font(8), bg=c["bg"], fg=c["muted"]
+            sec_head, text="全分辨率自适应 · 自动备注号主名", font=font(8), bg=c["bg"], fg=c["muted"]
         ).pack(side=tk.LEFT, padx=(8, 0))
         PillButton(
-            sec_head, "刷新检测", self.refresh_windows, bg=c["card"], hover_bg=c["card_hi"], fg=c["mint"], size=8, padx=10, pady=4
+            sec_head, "刷新检测", self.refresh_windows, bg=c["card"], hover_bg=c["card_hi"], fg=c["mint"], border=c["border"], size=8, padx=10, pady=4, radius=9
         ).pack(side=tk.RIGHT)
 
         list_outer = tk.Frame(self.main_wrap, bg=c["bg"], padx=16)
         list_outer.pack(fill=tk.BOTH, expand=True)
 
-        self.win_canvas = tk.Canvas(list_outer, bg=c["bg"], highlightthickness=0, bd=0, height=self._s(150))
+        self.win_canvas = tk.Canvas(list_outer, bg=c["bg"], highlightthickness=0, bd=0, height=self._s(132))
         self.win_scroll = tk.Scrollbar(list_outer, orient="vertical", command=self.win_canvas.yview)
         self.win_inner = tk.Frame(self.win_canvas, bg=c["bg"])
         self.win_inner.bind(
@@ -256,46 +258,35 @@ class XinyeApp(tk.Tk):
         )
         self.win_canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
-        self.empty_card = tk.Frame(
-            self.win_inner, bg=c["card"], highlightbackground=c["border"], highlightthickness=1, padx=18, pady=20
-        )
+        self.empty_card = RoundedPanel(self.win_inner, fill=c["card"], border=c["border"], radius=14, padx=18, pady=18)
         tk.Label(
-            self.empty_card, text="尚未检测到「逆水寒手游桌面版」窗口", font=font(10, True), bg=c["card"], fg=c["text"]
+            self.empty_card.body, text="尚未检测到「逆水寒手游桌面版」窗口", font=font(10, True), bg=c["card"], fg=c["text"]
         ).pack(anchor="center")
         tk.Label(
-            self.empty_card,
-            text="请先打开 1~2 个游戏窗口（任意分辨率，不要最小化），会自动出现在这里。\n点击右上角「说明」可查看完整挂机步骤。",
+            self.empty_card.body,
+            text="请打开 1~2 个游戏窗口（任意分辨率，不要最小化），会自动出现在这里。\n点击右上角「说明」可随时查看挂机步骤。",
             font=font(9),
             bg=c["card"],
             fg=c["muted"],
             justify="center",
         ).pack(anchor="center", pady=(6, 0))
 
-        # 4. 底部卡片抽屉（快捷设置 / 运行日志 / 安全与调优）
-        drawer = tk.Frame(self.main_wrap, bg=c["surface"], highlightbackground=c["border"], highlightthickness=1)
-        drawer.pack(fill=tk.X, padx=16, pady=(8, 14))
+        # 4. 底部真圆角卡片抽屉（带 60FPS 滑动 Tab！）
+        drawer_wrap = tk.Frame(self.main_wrap, bg=c["bg"], padx=16, pady=(6, 14))
+        drawer_wrap.pack(fill=tk.X)
+        drawer = RoundedPanel(drawer_wrap, fill=c["surface"], border=c["border"], radius=16, padx=14, pady=12)
+        drawer.pack(fill=tk.X)
 
-        tab_bar = tk.Frame(drawer, bg=c["surface"], padx=10, pady=8)
-        tab_bar.pack(fill=tk.X)
-        self._tab_btns: dict[str, PillButton] = {}
-        for key, label in (("settings", "快捷设置"), ("logs", "运行日志"), ("advanced", "安全与调优")):
-            btn = PillButton(
-                tab_bar,
-                label,
-                lambda k=key: self._switch_tab(k),
-                bg=c["surface"],
-                hover_bg=c["card_hi"],
-                fg=c["muted"],
-                size=9,
-                bold=True,
-                padx=12,
-                pady=5,
-            )
-            btn.pack(side=tk.LEFT, padx=(0, 6))
-            self._tab_btns[key] = btn
+        self.tab_seg = SegmentedControl(
+            drawer.body,
+            [("settings", "快捷设置"), ("logs", "运行日志"), ("advanced", "安全与调优")],
+            initial="settings",
+            on_change=lambda k: self._switch_tab(str(k)),
+            size=9,
+        )
+        self.tab_seg.pack(fill=tk.X, pady=(0, 10))
 
-        tk.Frame(drawer, bg=c["border"], height=1).pack(fill=tk.X)
-        self.tab_body = tk.Frame(drawer, bg=c["surface"], padx=14, pady=10)
+        self.tab_body = tk.Frame(drawer.body, bg=c["surface"])
         self.tab_body.pack(fill=tk.X)
 
         self._tab_frames: dict[str, tk.Frame] = {
@@ -310,7 +301,20 @@ class XinyeApp(tk.Tk):
         cfg = self.manager.cfg
         f = tk.Frame(parent, bg=c["surface"])
 
-        # 点击方式分段选择器
+        # 刷牌速度（极速 / 标准）
+        r0 = tk.Frame(f, bg=c["surface"])
+        r0.pack(fill=tk.X, pady=(0, 8))
+        tk.Label(r0, text="刷牌节奏", font=font(9, True), bg=c["surface"], fg=c["text"], width=8, anchor="w").pack(side=tk.LEFT)
+        self.seg_speed = SegmentedControl(
+            r0,
+            [("fast", "⚡ 极速刷牌"), ("standard", "🛡 标准稳健")],
+            initial=cfg.speed_mode if cfg.speed_mode in ("fast", "standard") else "fast",
+            on_change=lambda v: self._set_cfg("speed_mode", str(v)),
+            size=9,
+        )
+        self.seg_speed.pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+        # 点击方式
         r1 = tk.Frame(f, bg=c["surface"])
         r1.pack(fill=tk.X, pady=(0, 8))
         tk.Label(r1, text="点击方式", font=font(9, True), bg=c["surface"], fg=c["text"], width=8, anchor="w").pack(side=tk.LEFT)
@@ -323,7 +327,7 @@ class XinyeApp(tk.Tk):
         )
         self.seg_click.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-        # 画面捕获分段选择器（紧凑短文，任何 DPI 下绝不溢出！）
+        # 画面捕获
         r2 = tk.Frame(f, bg=c["surface"])
         r2.pack(fill=tk.X, pady=(0, 8))
         tk.Label(r2, text="画面捕获", font=font(9, True), bg=c["surface"], fg=c["text"], width=8, anchor="w").pack(side=tk.LEFT)
@@ -336,13 +340,12 @@ class XinyeApp(tk.Tk):
         )
         self.seg_cap.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-        tk.Frame(f, bg=c["border"], height=1).pack(fill=tk.X, pady=(2, 6))
+        tk.Frame(f, bg=c["border"], height=1).pack(fill=tk.X, pady=(2, 4))
 
-        # 精致拨动开关行
         row_m, _ = build_toggle_row(
             f,
             "早 5:00 自动领取小月卡",
-            "自动识别「月卡嘉赠」领取并关闭奖励浮层",
+            "领取后自动轻点屏幕边缘关闭「100纹玉+2万交子」浮层",
             cfg.auto_claim_monthly,
             lambda v: self._set_cfg("auto_claim_monthly", v),
             on_color=c["gold"],
@@ -353,7 +356,7 @@ class XinyeApp(tk.Tk):
         row_id, _ = build_toggle_row(
             f,
             "开局自动识别号主 ID 做备注",
-            "调用系统中文 OCR 识别牌桌帮会标旁青色角色名",
+            "双通道系统中文 OCR 自动提取帮会标旁角色名",
             cfg.auto_detect_player_id,
             lambda v: self._set_cfg("auto_detect_player_id", v),
             scale=self._dpi,
@@ -363,7 +366,7 @@ class XinyeApp(tk.Tk):
         row_stuck, _ = build_toggle_row(
             f,
             f"顶号 / 卡死 {cfg.stuck_timeout_minutes} 分钟自动记账并关窗",
-            "截图保存时间与局数到 records/ 并关闭异常窗口释放占用",
+            "保存现场截图与局数报告到 records/ 并关闭异常窗口",
             cfg.auto_close_stuck_window,
             lambda v: self._set_cfg("auto_close_stuck_window", v),
             scale=self._dpi,
@@ -376,28 +379,27 @@ class XinyeApp(tk.Tk):
     def _build_tab_logs(self, parent: tk.Frame) -> tk.Frame:
         c = PALETTE
         f = tk.Frame(parent, bg=c["surface"])
+        box_card = RoundedPanel(f, fill=c["input"], border=c["border"], radius=10, padx=8, pady=6, top_glow=False)
+        box_card.pack(fill=tk.X)
         self.log_text = tk.Text(
-            f,
+            box_card.body,
             height=9,
             bg=c["input"],
             fg=c["text_sub"],
             font=mono(8),
             bd=0,
-            highlightthickness=1,
-            highlightbackground=c["border"],
+            highlightthickness=0,
             wrap="word",
             state="disabled",
-            padx=8,
-            pady=6,
         )
         self.log_text.pack(fill=tk.X)
         bot = tk.Frame(f, bg=c["surface"])
-        bot.pack(fill=tk.X, pady=(6, 0))
+        bot.pack(fill=tk.X, pady=(8, 0))
         PillButton(
-            bot, "查看异常记录", self._open_records_dir, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["gold"], size=8, padx=10, pady=4
+            bot, "查看异常记录", self._open_records_dir, bg=c["gold_bg"], hover_bg=c["border_hi"], fg=c["gold"], size=8, padx=11, pady=4, radius=9
         ).pack(side=tk.LEFT)
         PillButton(
-            bot, "清空日志", self._clear_log, bg=c["card"], hover_bg=c["card_hi"], fg=c["muted"], size=8, padx=10, pady=4
+            bot, "清空日志", self._clear_log, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["muted"], size=8, padx=11, pady=4, radius=9
         ).pack(side=tk.RIGHT)
         return f
 
@@ -406,7 +408,6 @@ class XinyeApp(tk.Tk):
         cfg = self.manager.cfg
         f = tk.Frame(parent, bg=c["surface"])
 
-        # 顶号超时时间档位
         r0 = tk.Frame(f, bg=c["surface"])
         r0.pack(fill=tk.X, pady=(0, 8))
         tk.Label(r0, text="顶号超时", font=font(9, True), bg=c["surface"], fg=c["text"], width=9, anchor="w").pack(side=tk.LEFT)
@@ -419,7 +420,6 @@ class XinyeApp(tk.Tk):
         )
         self.seg_timeout.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-        # 后台按住时长
         r1 = tk.Frame(f, bg=c["surface"])
         r1.pack(fill=tk.X, pady=3)
         tk.Label(r1, text="后台按住", font=font(9), bg=c["surface"], fg=c["text"], width=9, anchor="w").pack(side=tk.LEFT)
@@ -431,7 +431,6 @@ class XinyeApp(tk.Tk):
             bg=c["surface"], fg=c["mint"], troughcolor=c["card_hi"], highlightthickness=0, bd=0, sliderrelief="flat",
         ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
 
-        # 匹配阈值
         r2 = tk.Frame(f, bg=c["surface"])
         r2.pack(fill=tk.X, pady=3)
         tk.Label(r2, text="匹配阈值", font=font(9), bg=c["surface"], fg=c["text"], width=9, anchor="w").pack(side=tk.LEFT)
@@ -455,27 +454,27 @@ class XinyeApp(tk.Tk):
 
         row_u, _ = build_toggle_row(
             f,
-            "启动时自动检查 GitHub 版本更新",
+            "启动时自动检查版本更新",
             f"仓库: {GITHUB_REPO}（当前 v{APP_VERSION}）",
             cfg.auto_check_update,
             lambda v: self._set_cfg("auto_check_update", v),
             scale=self._dpi,
         )
-        row_u.pack(fill=tk.X, pady=(0, 6))
+        row_u.pack(fill=tk.X, pady=(0, 8))
 
         r3 = tk.Frame(f, bg=c["surface"])
-        r3.pack(fill=tk.X, pady=(2, 0))
+        r3.pack(fill=tk.X, pady=(0, 0))
         PillButton(
-            r3, "检查更新", lambda: self.check_updates(silent=False), bg=c["mint_bg"], hover_bg=c["border_hi"], fg=c["mint"], bold=True, size=8, padx=10, pady=5
+            r3, "检查更新", lambda: self.check_updates(silent=False), bg=c["mint_bg"], hover_bg=c["border_hi"], fg=c["mint"], bold=True, size=8, padx=11, pady=5, radius=9
         ).pack(side=tk.LEFT, padx=(0, 6))
         PillButton(
-            r3, "异常记录", self._open_records_dir, bg=c["gold_bg"], hover_bg=c["border_hi"], fg=c["gold"], size=8, padx=10, pady=5
+            r3, "异常记录", self._open_records_dir, bg=c["gold_bg"], hover_bg=c["border_hi"], fg=c["gold"], size=8, padx=10, pady=5, radius=9
         ).pack(side=tk.LEFT, padx=(0, 6))
         PillButton(
-            r3, "模板目录", self._open_templates_dir, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["text"], size=8, padx=10, pady=5
+            r3, "模板目录", self._open_templates_dir, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["text"], size=8, padx=10, pady=5, radius=9
         ).pack(side=tk.LEFT, padx=(0, 6))
         PillButton(
-            r3, "重载模板", self._reload_templates, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["text_sub"], size=8, padx=10, pady=5
+            r3, "重载模板", self._reload_templates, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["text_sub"], size=8, padx=10, pady=5, radius=9
         ).pack(side=tk.LEFT)
         return f
 
@@ -486,13 +485,8 @@ class XinyeApp(tk.Tk):
                 fr.pack(fill=tk.X)
             else:
                 fr.pack_forget()
-        for k, btn in self._tab_btns.items():
-            if k == key:
-                btn.set_style(bg=PALETTE["mint_bg"], hover_bg=PALETTE["mint_bg"], fg=PALETTE["mint"])
-            else:
-                btn.set_style(bg=PALETTE["surface"], hover_bg=PALETTE["card_hi"], fg=PALETTE["muted"])
 
-    # ---- DPI 自适应迷你悬浮条（彻底解决裁切与挤出问题）----
+    # ---- DPI 自适应迷你悬浮条 ----
 
     def _build_mini_bar(self) -> None:
         c = PALETTE
@@ -515,11 +509,11 @@ class XinyeApp(tk.Tk):
         btns = tk.Frame(self.mini_bar, bg=c["surface"])
         btns.pack(side=tk.RIGHT)
         self.btn_mini_toggle = PillButton(
-            btns, "开始", self.toggle_all, bg=c["mint"], hover_bg=c["mint_hi"], fg=c["ink"], bold=True, size=9, padx=12, pady=6
+            btns, "开始", self.toggle_all, bg=c["mint"], hover_bg=c["mint_hi"], fg=c["ink"], bold=True, size=9, padx=12, pady=6, radius=10
         )
         self.btn_mini_toggle.pack(side=tk.LEFT, padx=(0, 6))
         PillButton(
-            btns, "展开", self.toggle_mini_mode, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["text"], size=9, padx=11, pady=6
+            btns, "展开", self.toggle_mini_mode, bg=c["card_hi"], hover_bg=c["border_hi"], fg=c["text"], size=9, padx=11, pady=6, radius=10
         ).pack(side=tk.LEFT)
 
     def toggle_mini_mode(self) -> None:
@@ -529,9 +523,8 @@ class XinyeApp(tk.Tk):
             self.main_wrap.pack_forget()
             self.mini_bar.pack(fill=tk.BOTH, expand=True)
             self.update_idletasks()
-            # 按实际文字+按钮需求动态计算尺寸，任何 DPI 下绝不截断
-            w = max(self._s(390), self.mini_bar.winfo_reqwidth() + self._s(24))
-            h = max(self._s(66), self.mini_bar.winfo_reqheight() + self._s(10))
+            w = max(self._s(400), self.mini_bar.winfo_reqwidth() + self._s(26))
+            h = max(self._s(68), self.mini_bar.winfo_reqheight() + self._s(12))
             self.minsize(w, h)
             self.geometry(f"{w}x{h}")
             self.attributes("-topmost", True)
@@ -541,33 +534,29 @@ class XinyeApp(tk.Tk):
             self.main_wrap.pack(fill=tk.BOTH, expand=True)
             self.update_idletasks()
             req_w = self.main_wrap.winfo_reqwidth() + self._s(16)
-            self.minsize(max(self._s(480), req_w), self._s(560))
+            self.minsize(max(self._s(490), req_w), self._s(540))
             if self._saved_geometry:
                 self.geometry(self._saved_geometry)
 
-    # ---- 多窗口卡片渲染（带左侧状态色条 + 识别ID按钮）----
+    # ---- 真圆角多窗口卡片渲染（含呼吸脉冲状态灯 + 局/时实时速率）----
 
     def _create_window_card(self, snap: WorkerSnapshot) -> dict:
         c = PALETTE
         hwnd = snap.hwnd
 
-        outer = tk.Frame(self.win_inner, bg=c["card"], highlightbackground=c["border"], highlightthickness=1)
-        accent_bar = tk.Frame(outer, bg=c["border"], width=4)
-        accent_bar.pack(side=tk.LEFT, fill=tk.Y)
-
-        inner = tk.Frame(outer, bg=c["card"], padx=12, pady=10)
-        inner.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        panel = RoundedPanel(self.win_inner, fill=c["card"], border=c["border"], radius=14, padx=14, pady=11)
+        inner = panel.body
 
         top = tk.Frame(inner, bg=c["card"])
         top.pack(fill=tk.X)
 
-        dot = tk.Label(top, text="●", font=font(9), bg=c["card"], fg=c["muted"])
+        dot = PulseDot(top, bg=c["card"], size=self._s(16))
         dot.pack(side=tk.LEFT, padx=(0, 6))
 
         name_lbl = tk.Label(top, text=snap.alias, font=font(11, True), bg=c["card"], fg=c["text"])
         name_lbl.pack(side=tk.LEFT)
 
-        meta_lbl = Badge(top, snap.size_text, bg=c["surface"], fg=c["muted"], size=8, padx=6, pady=1)
+        meta_lbl = Badge(top, snap.size_text, bg=c["surface"], fg=c["muted"], size=8, padx=7, pady=2)
         meta_lbl.pack(side=tk.LEFT, padx=(8, 0))
 
         btn_run = PillButton(
@@ -579,13 +568,14 @@ class XinyeApp(tk.Tk):
             fg=c["mint"],
             bold=True,
             size=9,
-            padx=12,
+            padx=13,
             pady=4,
+            radius=10,
         )
         btn_run.pack(side=tk.RIGHT)
 
         mid = tk.Frame(inner, bg=c["card"])
-        mid.pack(fill=tk.X, pady=(6, 0))
+        mid.pack(fill=tk.X, pady=(7, 0))
 
         state_lbl = tk.Label(mid, text="已停止 · 就绪", font=font(9), bg=c["card"], fg=c["muted"], anchor="w")
         state_lbl.pack(side=tk.LEFT)
@@ -600,18 +590,17 @@ class XinyeApp(tk.Tk):
         cap_lbl.pack(side=tk.LEFT)
 
         PillButton(
-            foot, "备注", lambda h=hwnd: self._rename_window(h), bg=c["surface"], hover_bg=c["card_hi"], fg=c["muted"], size=8, padx=8, pady=3
+            foot, "备注", lambda h=hwnd: self._rename_window(h), bg=c["surface"], hover_bg=c["card_hi"], fg=c["muted"], size=8, padx=9, pady=3, radius=8
         ).pack(side=tk.RIGHT, padx=(5, 0))
         PillButton(
-            foot, "识别ID", lambda h=hwnd: self._detect_id_single(h), bg=c["surface"], hover_bg=c["card_hi"], fg=c["gold"], size=8, padx=8, pady=3
+            foot, "识别ID", lambda h=hwnd: self._detect_id_single(h), bg=c["surface"], hover_bg=c["card_hi"], fg=c["gold"], size=8, padx=9, pady=3, radius=8
         ).pack(side=tk.RIGHT, padx=(5, 0))
         PillButton(
-            foot, "校准手牌", lambda h=hwnd: self._open_calibrate(h), bg=c["surface"], hover_bg=c["card_hi"], fg=c["mint"], size=8, padx=9, pady=3
+            foot, "校准手牌", lambda h=hwnd: self._open_calibrate(h), bg=c["surface"], hover_bg=c["card_hi"], fg=c["mint"], size=8, padx=10, pady=3, radius=8
         ).pack(side=tk.RIGHT)
 
         return {
-            "frame": outer,
-            "accent": accent_bar,
+            "frame": panel,
             "dot": dot,
             "name": name_lbl,
             "meta": meta_lbl,
@@ -666,21 +655,21 @@ class XinyeApp(tk.Tk):
             card["name"].configure(text=s.alias)
             card["meta"].configure(text=s.size_text)
             if s.running:
-                card["accent"].configure(bg=c["mint"])
-                card["dot"].configure(fg=c["mint"])
-                card["frame"].configure(highlightbackground=c["border_hi"])
+                card["dot"].set_mode("running")
+                card["frame"].set_border(c["mint"])
                 card["btn_run"].set_style(text="停止", bg=c["danger_bg"], hover_bg=c["border_hi"], fg=c["danger"])
                 idle_tip = f"  (无动作 {s.idle_seconds}s)" if s.idle_seconds >= 90 else ""
                 card["state"].configure(text=f"{s.state} · {s.action}{idle_tip}", fg=c["text_sub"])
             else:
                 has_err = bool(s.last_error)
-                card["accent"].configure(bg=c["danger"] if has_err else c["border"])
-                card["dot"].configure(fg=c["danger"] if has_err else c["muted"])
-                card["frame"].configure(highlightbackground=c["border"])
+                card["dot"].set_mode("error" if has_err else "idle")
+                card["frame"].set_border(c["danger"] if has_err else c["border"])
                 card["btn_run"].set_style(text="启动", bg=c["mint_bg"], hover_bg=c["border_hi"], fg=c["mint"])
                 err = f" · {s.last_error}" if has_err else " · 就绪"
                 card["state"].configure(text=f"已停止{err}", fg=c["danger"] if has_err else c["muted"])
-            card["rounds"].configure(text=f"{s.rounds} 局")
+
+            rph_txt = f"  ({s.rounds_per_hour:.0f}局/时)" if s.rounds_per_hour > 0 else ""
+            card["rounds"].configure(text=f"{s.rounds} 局{rph_txt}")
             card["cap"].configure(text=f"画面: {cap_map.get(s.capture_method, s.capture_method)}")
 
     # ---- 交互事件 ----
@@ -698,10 +687,12 @@ class XinyeApp(tk.Tk):
             return
         self._checking_update = True
         if not silent:
-            self.manager.emit_log("正在检查 GitHub 最新版本…")
+            self.manager.emit_log("正在检查最新版本…")
 
         def run() -> None:
-            res = check_latest_release(APP_VERSION, GITHUB_REPO)
+            res = check_latest_release(
+                APP_VERSION, GITHUB_REPO, custom_base_url=self.manager.cfg.custom_update_base_url
+            )
             self.after(0, lambda: self._on_update_checked(res, silent))
 
         threading.Thread(target=run, name="check-update", daemon=True).start()

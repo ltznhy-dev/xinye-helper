@@ -9,12 +9,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from core.config import AppConfig
+from core.config import SPEED_PRESETS, AppConfig
 from core.paths import APP_NAME, GITHUB_REPO, assets_dir, templates_dir
 from core.updater import (
+    ReleaseInfo,
     _extract_release_info,
     is_newer_version,
     parse_version,
+    target_exe_path_for_release,
     validate_downloaded_exe,
 )
 from core.vision import (
@@ -39,7 +41,10 @@ class TestConfigAndPaths(unittest.TestCase):
         self.assertTrue((ad / "app.ico").exists(), "缺少 app.ico")
         self.assertTrue((ad / "icon_256.png").exists(), "缺少 icon_256.png")
         td = templates_dir()
-        for name in ("再来一局.png", "视角.png", "出牌.png", "月卡领取.png", "月卡标题.png", "分享关闭.png", "分享界面.png"):
+        for name in (
+            "再来一局.png", "视角.png", "出牌.png", "月卡领取.png",
+            "月卡标题.png", "月卡奖励.png", "分享关闭.png", "分享界面.png",
+        ):
             self.assertTrue((td / name).exists(), f"缺少模板: {name}")
 
     def test_baselines_calibrated(self) -> None:
@@ -148,11 +153,21 @@ class TestRulesOCRAndStuckRecord(unittest.TestCase):
 
     def test_updater_version_and_validation(self) -> None:
         self.assertEqual(GITHUB_REPO, "ltznhy-dev/xinye-helper")
-        self.assertEqual(parse_version("v2.2.4"), (2, 2, 4))
-        self.assertTrue(is_newer_version("v2.3.0", "2.2.4"))
-        self.assertTrue(is_newer_version("v2.10.0", "2.2.4"))
-        self.assertFalse(is_newer_version("v2.2.4", "2.2.4"))
-        self.assertFalse(is_newer_version("v2.1.9", "2.2.4"))
+        self.assertEqual(parse_version("v2.3.0"), (2, 3, 0))
+        self.assertTrue(is_newer_version("v2.3.1", "2.3.0"))
+        self.assertTrue(is_newer_version("v2.10.0", "2.3.0"))
+        self.assertFalse(is_newer_version("v2.3.0", "2.3.0"))
+        self.assertFalse(is_newer_version("v2.2.9", "2.3.0"))
+
+        # 确认极速档位严格快于标准档位
+        self.assertLess(SPEED_PRESETS["fast"].persp_delay_after_again, SPEED_PRESETS["standard"].persp_delay_after_again)
+        self.assertLess(SPEED_PRESETS["fast"].again_verify_wait, SPEED_PRESETS["standard"].again_verify_wait)
+
+        # 确认更新目标文件始终是干净可直接运行的 .exe，绝不生成 .exe.new
+        rel_t = ReleaseInfo("v2.3.1", "2.3.1", "新版", "", "https://example.com", "XinyeHelper-v2.3.1.exe")
+        dest = target_exe_path_for_release(rel_t)
+        self.assertTrue(dest.name.endswith(".exe"))
+        self.assertFalse(dest.name.endswith(".new"))
 
         rel = _extract_release_info(
             {
@@ -231,6 +246,7 @@ class TestNumpyVision(unittest.TestCase):
         bank = TemplateBank(templates_dir())
         self.assertEqual(bank.missing_core(), [])
         self.assertTrue(bank.has_monthly_templates())
+        self.assertTrue(bank.has_monthly_reward_template())
         self.assertTrue(bank.has_share_templates())
 
 

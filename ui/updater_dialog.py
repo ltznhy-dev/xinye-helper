@@ -1,4 +1,4 @@
-"""软件内自动更新弹窗：展示新版本日志、支持国内加速一键下载并原地重启升级。"""
+"""软件内自动更新弹窗（v2.3）：直接下载为可运行的 .exe，无 .exe.new 残留，PowerShell 平滑切换。"""
 
 from __future__ import annotations
 
@@ -8,17 +8,18 @@ import webbrowser
 from tkinter import messagebox
 from typing import Callable
 
-from core.paths import APP_NAME, app_dir, is_frozen
+from core.paths import APP_NAME, is_frozen
 from core.updater import (
     ReleaseInfo,
     download_release_asset,
     launch_self_replace_and_restart,
+    target_exe_path_for_release,
 )
-from ui.theme import PALETTE, Badge, PillButton, ToggleSwitch, font, mono
+from ui.theme import PALETTE, Badge, PillButton, RoundedPanel, ToggleSwitch, font, mono
 
 
 class UpdateDialog(tk.Toplevel):
-    """精美的版本更新对话框（带实时进度条与国内加速开关）。"""
+    """精美的版本更新对话框（带抗锯齿进度条与国内加速开关）。"""
 
     def __init__(
         self,
@@ -61,7 +62,7 @@ class UpdateDialog(tk.Toplevel):
             fg=c["gold"],
             size=9,
             bold=True,
-            padx=9,
+            padx=10,
             pady=3,
         ).pack(side=tk.RIGHT)
 
@@ -78,26 +79,25 @@ class UpdateDialog(tk.Toplevel):
         body.pack(fill=tk.BOTH, expand=True)
 
         tk.Label(body, text="本次更新内容", font=font(9, True), bg=c["bg"], fg=c["text"]).pack(anchor="w", pady=(0, 6))
+        notes_card = RoundedPanel(body, fill=c["card"], border=c["border"], radius=12, padx=10, pady=8)
+        notes_card.pack(fill=tk.BOTH, expand=True)
+
         notes_box = tk.Text(
-            body,
+            notes_card.body,
             height=8,
             width=48,
             bg=c["card"],
             fg=c["text_sub"],
             font=font(9),
             bd=0,
-            highlightthickness=1,
-            highlightbackground=c["border"],
+            highlightthickness=0,
             wrap="word",
-            padx=10,
-            pady=8,
         )
         notes_box.insert("1.0", self.release.notes or "优化稳定性与功能体验")
         notes_box.configure(state="disabled")
         notes_box.pack(fill=tk.BOTH, expand=True)
 
-        # 国内加速开关
-        opt_row = tk.Frame(body, bg=c["bg"], pady=8)
+        opt_row = tk.Frame(body, bg=c["bg"], pady=10)
         opt_row.pack(fill=tk.X)
         sw = ToggleSwitch(
             opt_row,
@@ -109,22 +109,22 @@ class UpdateDialog(tk.Toplevel):
         sw.pack(side=tk.LEFT)
         tk.Label(
             opt_row,
-            text="优先使用国内加速节点下载（失败自动切回 GitHub 直连）",
+            text="优先通过国内加速节点下载（校验通过后直接生成新版 exe）",
             font=font(8),
             bg=c["bg"],
             fg=c["muted"],
         ).pack(side=tk.LEFT, padx=(8, 0))
 
-        # 进度条（Canvas 绘制平滑翡翠条）
-        self.lbl_prog = tk.Label(body, text="点击下方「立即更新」自动下载并重启生效", font=mono(8), bg=c["bg"], fg=c["muted"], anchor="w")
-        self.lbl_prog.pack(fill=tk.X, pady=(2, 4))
+        self.lbl_prog = tk.Label(
+            body, text="点击下方「立即更新」自动下载、启动新版并清理旧版", font=mono(8), bg=c["bg"], fg=c["muted"], anchor="w"
+        )
+        self.lbl_prog.pack(fill=tk.X, pady=(0, 5))
 
         self.prog_canvas = tk.Canvas(
-            body, height=max(8, int(8 * self._dpi)), bg=c["input"], highlightthickness=1, highlightbackground=c["border"], bd=0
+            body, height=max(10, int(10 * self._dpi)), bg=c["input"], highlightthickness=0, bd=0
         )
         self.prog_canvas.pack(fill=tk.X)
 
-        # 底栏按钮
         foot = tk.Frame(self, bg=c["surface"], padx=18, pady=12)
         foot.pack(fill=tk.X)
 
@@ -136,7 +136,7 @@ class UpdateDialog(tk.Toplevel):
             hover_bg=c["border_hi"],
             fg=c["text_sub"],
             size=9,
-            padx=11,
+            padx=12,
             pady=6,
         ).pack(side=tk.LEFT)
 
@@ -158,8 +158,8 @@ class UpdateDialog(tk.Toplevel):
             self.btn_update.set_style(text="前往下载页")
 
         self.update_idletasks()
-        w = max(int(480 * self._dpi), self.winfo_reqwidth() + 10)
-        h = self.winfo_reqheight() + 8
+        w = max(int(490 * self._dpi), self.winfo_reqwidth() + 12)
+        h = self.winfo_reqheight() + 10
         self.geometry(f"{w}x{h}")
         self.after(60, self.lift)
 
@@ -175,11 +175,16 @@ class UpdateDialog(tk.Toplevel):
         else:
             self.lbl_prog.configure(text=f"{status}  {mb_done:.1f} MB", fg=PALETTE["mint"])
 
-        self.prog_canvas.delete("bar")
+        self.prog_canvas.delete("all")
         cw = max(1, self.prog_canvas.winfo_width())
         ch = max(1, self.prog_canvas.winfo_height())
+        r = ch // 2
+        self.prog_canvas.create_rectangle(0, 0, cw, ch, fill=PALETTE["input"], outline="")
         if pct > 0:
-            self.prog_canvas.create_rectangle(0, 0, int(cw * pct), ch, fill=PALETTE["mint"], outline="", tags=("bar",))
+            fw = max(ch, int(cw * pct))
+            self.prog_canvas.create_oval(0, 0, ch, ch, fill=PALETTE["mint"], outline="")
+            self.prog_canvas.create_oval(fw - ch, 0, fw, ch, fill=PALETTE["mint"], outline="")
+            self.prog_canvas.create_rectangle(r, 0, fw - r, ch, fill=PALETTE["mint"], outline="")
 
     def _start_download(self) -> None:
         if self._downloading:
@@ -193,11 +198,8 @@ class UpdateDialog(tk.Toplevel):
         self.btn_update.set_enabled(False)
         self.btn_update.set_style(text="下载中…")
 
-        # 打包版下载为同目录 .exe.new，源码版下载为原文件名
-        if is_frozen():
-            dest = app_dir() / f"{self.release.asset_name or '新叶助手-交子不烧心.exe'}.new"
-        else:
-            dest = app_dir() / (self.release.asset_name or f"新叶助手-v{self.release.version}.exe")
+        # 始终落盘为干净正式的 XinyeHelper-vX.X.X.exe，绝不再生成 .exe.new
+        dest = target_exe_path_for_release(self.release)
 
         def work() -> None:
             ok, msg = download_release_asset(
@@ -224,13 +226,19 @@ class UpdateDialog(tk.Toplevel):
             return
 
         if is_frozen():
-            self.lbl_prog.configure(text="校验通过！正在重启并替换为新版本…", fg=PALETTE["mint"])
+            self.lbl_prog.configure(text=f"校验通过！正在启动 {dest.name}…", fg=PALETTE["mint"])
             ok_apply, apply_msg = launch_self_replace_and_restart(dest)
             if ok_apply:
                 self.destroy()
                 self.on_restart_requested()
                 return
-            messagebox.showwarning("替换提示", apply_msg, parent=self)
+            messagebox.showinfo(
+                "新版已就绪",
+                f"{apply_msg}\n\n新版程序已直接保存到:\n{dest}\n直接双击它即可运行。",
+                parent=self,
+            )
+            self.btn_update.set_enabled(True)
+            self.btn_update.set_style(text="立即更新")
         else:
             self.lbl_prog.configure(text=f"已保存至 {dest.name}", fg=PALETTE["mint"])
             messagebox.showinfo("下载完成", f"新版本已下载至:\n{dest}", parent=self)

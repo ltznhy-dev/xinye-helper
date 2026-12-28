@@ -10,7 +10,7 @@ APP_NAME = "新叶助手-交子不烧心"
 APP_SHORT_NAME = "新叶助手"
 APP_SPONSOR = "交子不烧心"
 APP_SUBTITLE = "逆水寒心机牌 · 全分辨率多窗挂机"
-APP_VERSION = "2.2.4"
+APP_VERSION = "2.3.0"
 GITHUB_REPO = "ltznhy-dev/xinye-helper"
 
 
@@ -59,11 +59,25 @@ def settings_path() -> Path:
     return app_dir() / "settings.json"
 
 
+def cleanup_stale_update_files() -> None:
+    """启动时清理旧版本自动更新残留的 *.exe.new / *.dl.tmp 文件。"""
+    adir = app_dir()
+    if not adir.is_dir():
+        return
+    for pattern in ("*.exe.new", "*.dl.tmp"):
+        for f in adir.glob(pattern):
+            try:
+                f.unlink()
+            except Exception:
+                pass
+
+
 def ensure_runtime_files() -> None:
-    """打包版首次运行时，仅在缺失时释放模板目录。"""
+    """打包版首次运行时，释放缺失的模板文件，并清理历史残留临时文件。"""
     bdir = bundle_dir()
     adir = app_dir()
     adir.mkdir(parents=True, exist_ok=True)
+    cleanup_stale_update_files()
     src_tpl = bdir / "templates"
     dst_tpl = adir / "templates"
     if src_tpl.is_dir() and src_tpl.resolve() != dst_tpl.resolve():

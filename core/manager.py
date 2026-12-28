@@ -148,8 +148,9 @@ class BotManager:
                             wk.log(f"执行异常: {exc}")
                         if not wk.running:
                             break
-                        gap = random.uniform(self.cfg.loop_interval_min, self.cfg.loop_interval_max)
-                        if ev.wait(timeout=max(0.25, gap)):
+                        t = self.cfg.timing()
+                        gap = random.uniform(t.loop_min, t.loop_max)
+                        if ev.wait(timeout=max(0.20, gap)):
                             break
                 finally:
                     wk.running = False

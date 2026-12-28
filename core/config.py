@@ -1,4 +1,4 @@
-"""统一 JSON 配置管理（支持多窗口独立手牌区、自动备注、顶号超时策略与引导状态）。"""
+"""统一 JSON 配置管理（支持刷牌速度档位、多窗口独立配置、顶号超时与自定义更新源）。"""
 
 from __future__ import annotations
 
@@ -18,12 +18,57 @@ DEFAULT_WINDOW_KEYWORDS = [
 ]
 
 
+@dataclass(frozen=True)
+class SpeedTiming:
+    loop_min: float
+    loop_max: float
+    after_click_min: float
+    after_click_max: float
+    post_select_min: float
+    post_select_max: float
+    again_verify_wait: float
+    persp_delay_after_again: float
+    persp_poll: float
+    persp_verify_wait: float
+    play_retry_wait: float
+
+
+SPEED_PRESETS: dict[str, SpeedTiming] = {
+    "fast": SpeedTiming(
+        loop_min=0.40,
+        loop_max=0.62,
+        after_click_min=0.18,
+        after_click_max=0.32,
+        post_select_min=0.60,
+        post_select_max=0.80,
+        again_verify_wait=0.78,
+        persp_delay_after_again=1.20,
+        persp_poll=0.26,
+        persp_verify_wait=0.68,
+        play_retry_wait=0.45,
+    ),
+    "standard": SpeedTiming(
+        loop_min=0.70,
+        loop_max=1.10,
+        after_click_min=0.32,
+        after_click_max=0.55,
+        post_select_min=0.92,
+        post_select_max=1.22,
+        again_verify_wait=1.15,
+        persp_delay_after_again=2.40,
+        persp_poll=0.38,
+        persp_verify_wait=0.85,
+        play_retry_wait=0.75,
+    ),
+}
+
+
 @dataclass
 class WindowProfile:
     """单个窗口的个性配置（按窗口序号持久化）。"""
 
     alias: str = ""
-    manual_alias: bool = False  # True 表示用户手动改过备注，自动识别不强覆盖
+    manual_alias: bool = False
     enabled: bool = True
     hand_region: list[float] = field(default_factory=lambda: list(DEFAULT_HAND_REGION))
     hand_slots: int = 3
@@ -50,7 +95,10 @@ class AppConfig:
     background_mode: bool = True
     capture_mode: str = "auto"  # auto | printwindow | screen
     bg_click_hold_sec: float = 0.095
-    fg_click_hold_sec: float = 0.085
+    fg_click_hold_sec: float = 0.080
+
+    # 刷牌速度档位：fast（极速，推荐）| standard（标准）
+    speed_mode: str = "fast"
 
     # 识别参数
     match_threshold: float = 0.75
@@ -58,15 +106,8 @@ class AppConfig:
     monthly_threshold: float = 0.75
     work_height: int = 486
 
-    # 节奏控制（秒）
-    loop_interval_min: float = 0.75
-    loop_interval_max: float = 1.25
-    after_click_min: float = 0.35
-    after_click_max: float = 0.65
-    post_select_min: float = 1.00
-    post_select_max: float = 1.35
-    perspective_after_again_delay: float = 4.5
-    perspective_wait_timeout: float = 40.0
+    # 视角控制
+    perspective_wait_timeout: float = 38.0
     perspective_only_after_again: bool = True
 
     # 月卡自动领取（每日 05:00 弹出「月卡嘉赠」）
@@ -84,6 +125,8 @@ class AppConfig:
     # 首次打开软件弹出新手引导 & 自动检查更新
     show_guide_on_start: bool = True
     auto_check_update: bool = True
+    # 可选：自定义国内/自建下载站地址（例如 pika 工具页地址），优先于 GitHub 直连
+    custom_update_base_url: str = ""
 
     # 默认手牌区（新窗口继承）
     default_hand_region: list[float] = field(default_factory=lambda: list(DEFAULT_HAND_REGION))
@@ -96,6 +139,9 @@ class AppConfig:
 
     # 多窗口配置槽位
     profiles: dict[str, WindowProfile] = field(default_factory=dict)
+
+    def timing(self) -> SpeedTiming:
+        return SPEED_PRESETS.get(self.speed_mode, SPEED_PRESETS["fast"])
 
     def get_profile(self, slot_key: str) -> WindowProfile:
         if slot_key not in self.profiles:
@@ -125,17 +171,11 @@ class AppConfig:
             "capture_mode",
             "bg_click_hold_sec",
             "fg_click_hold_sec",
+            "speed_mode",
             "match_threshold",
             "perspective_threshold",
             "monthly_threshold",
             "work_height",
-            "loop_interval_min",
-            "loop_interval_max",
-            "after_click_min",
-            "after_click_max",
-            "post_select_min",
-            "post_select_max",
-            "perspective_after_again_delay",
             "perspective_wait_timeout",
             "perspective_only_after_again",
             "auto_claim_monthly",
@@ -146,6 +186,7 @@ class AppConfig:
             "stuck_timeout_minutes",
             "show_guide_on_start",
             "auto_check_update",
+            "custom_update_base_url",
             "default_hand_slots",
             "enable_challenge",
             "hotkey_stop",
@@ -153,6 +194,8 @@ class AppConfig:
             if key in raw:
                 setattr(cfg, key, raw[key])
 
+        if cfg.speed_mode not in SPEED_PRESETS:
+            cfg.speed_mode = "fast"
         if isinstance(raw.get("default_hand_region"), list) and len(raw["default_hand_region"]) == 4:
             cfg.default_hand_region = [round(float(v), 4) for v in raw["default_hand_region"]]
         if isinstance(raw.get("window_keywords"), list) and raw["window_keywords"]:

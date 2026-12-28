@@ -6,7 +6,7 @@ import tkinter as tk
 from typing import Callable
 
 from core.paths import APP_NAME, APP_SPONSOR, APP_VERSION
-from ui.theme import PALETTE, Badge, PillButton, ToggleSwitch, font
+from ui.theme import PALETTE, Badge, PillButton, RoundedPanel, ToggleSwitch, font
 
 
 GUIDE_STEPS: list[tuple[str, str, str]] = [
@@ -84,20 +84,13 @@ class GuideDialog(tk.Toplevel):
         wrap_px = int(430 * dpi_scale)
 
         for num, title, desc in GUIDE_STEPS:
-            card = tk.Frame(
-                body,
-                bg=c["card"],
-                highlightbackground=c["border"],
-                highlightthickness=1,
-                padx=12,
-                pady=9,
-            )
+            card = RoundedPanel(body, fill=c["card"], border=c["border"], radius=12, padx=12, pady=9)
             card.pack(fill=tk.X, pady=(0, 7))
 
-            Badge(card, num, bg=c["mint_bg"], fg=c["mint"], size=9, bold=True, padx=7, pady=2).pack(
+            Badge(card.body, num, bg=c["mint_bg"], fg=c["mint"], size=9, bold=True, padx=7, pady=2).pack(
                 side=tk.LEFT, anchor="n", padx=(0, 10), pady=(1, 0)
             )
-            col = tk.Frame(card, bg=c["card"])
+            col = tk.Frame(card.body, bg=c["card"])
             col.pack(side=tk.LEFT, fill=tk.X, expand=True)
             tk.Label(col, text=title, font=font(10, True), bg=c["card"], fg=c["text"], anchor="w").pack(fill=tk.X)
             tk.Label(

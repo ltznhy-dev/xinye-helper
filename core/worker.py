@@ -80,6 +80,8 @@ class WorkerSnapshot:
     capture_method: str
     monthly_claimed_date: str
     idle_seconds: int = 0
+    elapsed_seconds: int = 0
+    rounds_per_hour: float = 0.0
     scores: dict[str, float] = field(default_factory=dict)
     last_error: str = ""
 
@@ -132,6 +134,7 @@ def write_stuck_record(
     elapsed_sec: float,
     timeout_minutes: int,
     closed_ok: bool,
+    last_action: str = "",
     frame_rgb=None,
     now_dt: Optional[datetime.datetime] = None,
 ) -> tuple[Path, Optional[Path]]:
@@ -160,7 +163,8 @@ def write_stuck_record(
         f"窗口备注: {alias} ({size_text})\n"
         f"窗口标题: {window_title}\n"
         f"挂机时长: {_fmt_duration(elapsed_sec)}  |  完成局数: {rounds} 局\n"
-        f"异常原因: {reason}\n"
+        + (f"最后状态: {last_action}\n" if last_action else "")
+        + f"异常原因: {reason}\n"
         f"现场截图: {img_path.name if img_path else '无（窗口可能已最小化或黑屏）'}\n"
         f"处理结果: {action_text}\n"
     )
@@ -268,7 +272,10 @@ class WindowWorker:
         self._raw_log(f"[{self.display_name}] {msg}")
 
     def snapshot(self) -> WorkerSnapshot:
-        idle_sec = int(max(0.0, time.monotonic() - self._last_progress_at)) if (self.running and self._last_progress_at > 0) else 0
+        now = time.monotonic()
+        idle_sec = int(max(0.0, now - self._last_progress_at)) if (self.running and self._last_progress_at > 0) else 0
+        elapsed_sec = int(max(0.0, now - self._started_at)) if (self.running and self._started_at > 0) else 0
+        rph = round(self.rounds * 3600.0 / elapsed_sec, 1) if (elapsed_sec >= 60 and self.rounds > 0) else 0.0
         return WorkerSnapshot(
             hwnd=self.window.hwnd,
             slot_key=self.slot_key,
@@ -283,6 +290,8 @@ class WindowWorker:
             capture_method=self.capture_method,
             monthly_claimed_date=self.monthly_claimed_date,
             idle_seconds=idle_sec,
+            elapsed_seconds=elapsed_sec,
+            rounds_per_hour=rph,
             scores=dict(self.last_scores),
             last_error=self.last_error,
         )
@@ -548,6 +557,7 @@ class WindowWorker:
             elapsed_sec=elapsed,
             timeout_minutes=mins,
             closed_ok=closed_ok,
+            last_action=f"{self.state.value} · {self.action}",
             frame_rgb=snap_rgb,
         )
         self.log(
@@ -650,10 +660,32 @@ class WindowWorker:
                 self.last_scores = scores
                 return
 
-        # ② 优先检查早 5 点「月卡嘉赠」弹窗
+        # ①.6 兜底检测「月卡领后奖励展示浮层」（中央 100纹玉 + 2万交子 + 仙鹤）：点屏幕左侧安全边缘关闭
         rush = is_in_monthly_rush_window(
             start_hhmm=self.cfg.monthly_rush_start, end_hhmm=self.cfg.monthly_rush_end
         )
+        if (
+            self.cfg.auto_claim_monthly
+            and self.bank.has_monthly_reward_template()
+            and (self.state == State.MONTHLY_DISMISS or rush or (self._tick_count % 3 == 0))
+        ):
+            rew_m, rew_sc, _ = self.bank.match_multiscale(
+                work_gray, "monthly_reward", threshold=0.68, work_height=wh, hint=self._scale_hint, wide=False
+            )
+            scores["monthly_reward"] = rew_sc
+            if rew_m is not None:
+                self._mark_progress()
+                self.log(f"检测到「月卡奖励浮层」(score={rew_sc:.2f}) -> 点击屏幕左侧边缘关闭")
+                self.action = "点边缘关月卡浮层"
+                self.click_work_point(
+                    int(ww * 0.055), int(wh * 0.50), ww, wh, full_w, full_h, "月卡浮层边缘", hold_sec=0.10
+                )
+                self.monthly_claimed_date = datetime.date.today().isoformat()
+                self._state_until = now + 1.2
+                self.last_scores = scores
+                return
+
+        # ② 优先检查早 5 点「月卡嘉赠」弹窗
         should_check_monthly = (
             self.cfg.auto_claim_monthly
             and (self.state == State.MONTHLY_DISMISS or rush or (self._tick_count % 6 == 1))
@@ -669,8 +701,9 @@ class WindowWorker:
                 self.monthly_claimed_date = datetime.date.today().isoformat()
                 self.state = State.MONTHLY_DISMISS
                 self._monthly_dismiss_taps = 0
-                self._state_until = now + 1.4
-                self._state_deadline = now + 12.0
+                # 等 2.2s 让「100纹玉+2万交子+仙鹤」动画播完，然后必点屏幕边缘关闭
+                self._state_until = now + 2.2
+                self._state_deadline = now + 14.0
                 self.last_scores = scores
                 return
 
@@ -697,6 +730,9 @@ class WindowWorker:
         self.last_scores = scores
 
     def _handle_monthly_dismiss(self, work_rgb, work_gray, ww, wh, full_w, full_h, now, scores) -> None:
+        """领取月卡后，游戏会立刻切走「月卡标题」并弹出「100纹玉+2万交子+仙鹤」奖励浮层，
+        必须等待动画播完后明确点击屏幕左侧/右侧安全边缘才能关闭回到牌局！
+        """
         conf, conf_sc = self.bank.match_one(
             work_gray, "confirm", max(0.84, self.cfg.match_threshold + 0.04), wh, scale_mul=self._scale_hint
         )
@@ -707,23 +743,40 @@ class WindowWorker:
             self._state_until = now + 1.0
             return
 
-        title_m, _title_sc = self.bank.match_one(
-            work_gray, "monthly_title", 0.64, wh, scale_mul=self._scale_hint
-        )
-        if title_m is None or now >= self._state_deadline or self._monthly_dismiss_taps >= 3:
+        # 若已经回到结算/牌局界面，提前结束收尾
+        again, _ = self._find_again(work_gray, ww, wh)
+        if again is not None:
+            self.log("月卡奖励已关闭，直接进入下一局")
+            self._trigger_again(again, ww, wh, full_w, full_h, now)
+            return
+
+        # 至少点 2 次屏幕左右中段安全边缘（绝不碰下方手牌/分享或右上关闭），最多 3 次
+        if self._monthly_dismiss_taps >= 2 and now >= self._state_deadline:
             self.log("月卡领取收尾完成，恢复心机牌挂机")
+            self.state = State.IDLE
+            self.action = "月卡已领取"
+            return
+
+        if self._monthly_dismiss_taps >= 3:
+            self.log("月卡边缘收尾完成，恢复心机牌挂机")
             self.state = State.IDLE
             self.action = "月卡已领取"
             return
 
         self._monthly_dismiss_taps += 1
         self._mark_progress()
-        self.log(f"月卡领后收尾轻点空白处 ({self._monthly_dismiss_taps}/3)")
-        self.action = "关闭奖励弹窗"
-        self.click_work_point(
-            int(ww * 0.50), int(wh * 0.12), ww, wh, full_w, full_h, "月卡收尾空白处", hold_sec=0.09
-        )
-        self._state_until = now + 1.2
+        # 奇数次点左侧安全边缘 (0.055, 0.50)，偶数次点右侧安全边缘 (0.945, 0.50)
+        ex = int(ww * (0.055 if self._monthly_dismiss_taps % 2 == 1 else 0.945))
+        ey = int(wh * 0.50)
+        self.log(f"月卡领后点击屏幕边缘关闭奖励浮层 ({self._monthly_dismiss_taps}/3)")
+        self.action = f"边缘关浮层({self._monthly_dismiss_taps}/3)"
+        self.click_work_point(ex, ey, ww, wh, full_w, full_h, "月卡边缘关闭", hold_sec=0.10)
+        # 点完 2 次后若无奖励浮层即可快速回到常规循环
+        if self._monthly_dismiss_taps >= 2:
+            self.state = State.IDLE
+            self._state_until = now + 0.9
+        else:
+            self._state_until = now + 1.35
 
     def _find_again(self, work_gray, ww: int, wh: int) -> tuple[Optional[Match], float]:
         th = max(0.68, self.cfg.match_threshold - 0.04)
@@ -743,17 +796,19 @@ class WindowWorker:
         return None, sc
 
     def _trigger_again(self, again: Match, ww: int, wh: int, full_w: int, full_h: int, now: float) -> None:
+        t = self.cfg.timing()
         self._mark_progress()
-        self.log(f"识别到结算「再来一局」(score={again.score:.2f}) -> 点击并验证")
+        self.log(f"识别到结算「再来一局」(score={again.score:.2f}) -> 点击并快速复核")
         self.action = "点击再来一局"
-        self.click_match(again, ww, wh, full_w, full_h, "再来一局", hold_sec=max(0.10, self.cfg.bg_click_hold_sec))
+        self.click_match(again, ww, wh, full_w, full_h, "再来一局", hold_sec=max(0.095, self.cfg.bg_click_hold_sec))
         self.rounds += 1
         self._again_retries = 0
         self._persp_retry_used = False
         self.state = State.AGAIN_VERIFY
-        self._state_until = now + 1.35
+        self._state_until = now + t.again_verify_wait
 
     def _handle_again_verify(self, work_rgb, work_gray, ww, wh, full_w, full_h, now, scores) -> None:
+        t = self.cfg.timing()
         again, again_sc = self._find_again(work_gray, ww, wh)
         scores["again"] = again_sc
         if again is not None:
@@ -767,19 +822,19 @@ class WindowWorker:
                 self.click_match(
                     again, ww, wh, full_w, full_h, "再来一局补点", hold_sec=hold, prefer_root=prefer_root
                 )
-                self._state_until = now + 1.4
+                self._state_until = now + max(0.85, t.again_verify_wait)
                 return
             self.log("「再来一局」补点达到上限，转入常规检测")
             self.state = State.IDLE
             return
 
-        delay = max(1.0, float(self.cfg.perspective_after_again_delay))
+        delay = max(0.5, float(t.persp_delay_after_again))
         self._mark_progress()
-        self.log(f"已进入新局，{delay:.1f}s 后切换「视角」")
+        self.log(f"已进入新局，{delay:.1f}s 后立即巡检「视角」")
         self.state = State.POST_AGAIN_WAIT
-        self.action = f"开局缓冲 {delay:.0f}s"
+        self.action = f"准备切视角"
         self._state_deadline = now + delay
-        self._state_until = now + 0.6
+        self._state_until = now + min(0.4, delay)
 
     def _handle_post_again_wait(self, work_rgb, work_gray, ww, wh, full_w, full_h, now, scores) -> None:
         conf, conf_sc = self.bank.match_one(
@@ -790,7 +845,7 @@ class WindowWorker:
             self._mark_progress()
             self.log("开局等待期间出现「确认」-> 点击")
             self.click_match(conf, ww, wh, full_w, full_h, "确认")
-            self._state_until = now + 0.8
+            self._state_until = now + 0.6
             return
 
         if now >= self._state_deadline:
@@ -800,10 +855,11 @@ class WindowWorker:
             self._persp_retry_used = False
         else:
             rem = max(0.0, self._state_deadline - now)
-            self.action = f"开局缓冲 {rem:.0f}s"
-            self._state_until = now + 0.5
+            self.action = f"缓冲 {rem:.1f}s"
+            self._state_until = now + min(0.3, rem)
 
     def _handle_wait_perspective(self, work_rgb, work_gray, ww, wh, full_w, full_h, now, scores) -> None:
+        t = self.cfg.timing()
         again, again_sc = self._find_again(work_gray, ww, wh)
         scores["again"] = again_sc
         if again is not None:
@@ -812,7 +868,7 @@ class WindowWorker:
 
         th = float(self.cfg.perspective_threshold)
         persp, persp_sc, best_mul = self.bank.match_multiscale(
-            work_gray, "perspective", th, wh, hint=self._scale_hint, wide=True
+            work_gray, "perspective", th, wh, hint=self._scale_hint, wide=(self._tick_count % 3 == 0)
         )
         scores["perspective"] = persp_sc
         if persp is not None:
@@ -820,12 +876,12 @@ class WindowWorker:
             self._mark_progress()
             self._persp_before_frame = work_rgb.copy()
             self._persp_match = persp
-            hold = max(0.105, self.cfg.bg_click_hold_sec + 0.015)
-            self.log(f"掩码识别到「视角」(score={persp_sc:.2f}, scale={best_mul:.2f}) -> 点击切换")
+            hold = max(0.10, self.cfg.bg_click_hold_sec + 0.01)
+            self.log(f"识别到「视角」(score={persp_sc:.2f}) -> 立刻切换")
             self.action = "点击切换视角"
             self.click_match(persp, ww, wh, full_w, full_h, "视角", hold_sec=hold)
             self.state = State.PERSP_VERIFY
-            self._state_until = now + 0.95
+            self._state_until = now + t.persp_verify_wait
             return
 
         if now >= self._state_deadline:
@@ -835,7 +891,7 @@ class WindowWorker:
             return
 
         self.action = f"寻找视角({persp_sc:.2f})"
-        self._state_until = now + 0.45
+        self._state_until = now + t.persp_poll
 
     def _handle_persp_verify(self, work_rgb, work_gray, ww, wh, full_w, full_h, now, scores) -> None:
         mad = frame_center_mad(self._persp_before_frame, work_rgb) if self._persp_before_frame is not None else 99.0
@@ -881,19 +937,21 @@ class WindowWorker:
         )
 
         if yellow is not None and is_yellow_play_button(work_rgb, yellow):
+            t = self.cfg.timing()
             self._mark_progress()
             self.log("确认金黄色「出牌」亮起 -> 点击出牌")
             self.action = "出牌"
             self.click_match(yellow, ww, wh, full_w, full_h, "出牌")
             self.state = State.IDLE
             self._play_wait_retries = 0
-            self._state_until = now + random.uniform(self.cfg.after_click_min, self.cfg.after_click_max)
+            self._state_until = now + random.uniform(t.after_click_min, t.after_click_max)
             return
 
-        if self._play_wait_retries < 1:
+        if self._play_wait_retries < 2:
+            t = self.cfg.timing()
             self._play_wait_retries += 1
             self.action = "等待出牌亮起"
-            self._state_until = now + 0.9
+            self._state_until = now + t.play_retry_wait
             return
 
         self.log("选牌后未见金色「出牌」，回到扫描（不点质疑）")
@@ -973,7 +1031,8 @@ class WindowWorker:
             self.action = "等待回合"
             return
 
-        # 4. 操作阶段：强制「先选手牌 -> 等 1.1s -> 点金色出牌」
+        # 4. 操作阶段：强制「先选手牌 -> 快速等出牌亮起 -> 点金色出牌」
+        t = self.cfg.timing()
         self._mark_progress()
         avoid = [m for m in (yellow, play_m, ch_m, fo_m) if m is not None]
         bx, by, slot = pick_hand_point(
@@ -984,4 +1043,4 @@ class WindowWorker:
         self.click_work_point(bx, by, ww, wh, full_w, full_h, f"手牌槽{slot + 1}")
         self.state = State.WAIT_PLAY_ACTIVE
         self._play_wait_retries = 0
-        self._state_until = now + random.uniform(self.cfg.post_select_min, self.cfg.post_select_max)
+        self._state_until = now + random.uniform(t.post_select_min, t.post_select_max)
